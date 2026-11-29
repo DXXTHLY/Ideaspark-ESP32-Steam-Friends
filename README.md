@@ -9,9 +9,8 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
 
 ![AUDISTAT showing Steam friends and Spotify](images/hero.png)
 
-*That's my EP **to you** on the Spotify screen. [Check out DXXTHLY on Spotify](https://open.spotify.com/artist/04Dr3EiwyawmYRFJpR7FLX)*
 
-**Want one ready to go?** [Buy a finished display on Etsy](https://www.etsy.com/listing/4455215621) · [Buy a case / stand on Etsy](https://www.etsy.com/listing/4458257561)
+**Want one ready to go?** [Buy a finished display on Etsy *CURRENTLY DOWN*](https://www.etsy.com/listing/4455215621) · [Buy a case / stand on Etsy *CURRENTLY DOWN*](https://www.etsy.com/listing/4458257561)
 
 **Got a 3D printer?** The button-less case/shell is free to print yourself: [Steam Friends Display Stand V4 on Cults3D](https://cults3d.com/en/3d-model/gadget/steam-friends-display-stand-v4-3d-printed-esp32-1-9-tft-display-holder-for-id)
 
