@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install AUDISTAT</title>
+<meta name="description" content="Put AUDISTAT on your ESP32 screen straight from your browser. No Arduino IDE needed.">
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { --a: #1ed760; --b: #66c0f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d1117; color: #c9d1d9; font: 17px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: auto; padding: 28px 20px 40px; }
+  h1 { color: #fff; font-size: 40px; letter-spacing: .06em; margin: 10px 0 0; }
+  h1 span { background: linear-gradient(90deg, var(--b), var(--a)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: #8b949e; margin: 2px 0 26px; }
+  .card { background: #161b22; border: 1px solid #21262d; border-radius: 14px; padding: 18px 20px; margin: 0 0 16px; }
+  h2 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--a); margin: 0 0 10px; }
+  ol { padding-left: 22px; margin: 0; } li { margin: 9px 0; }
+  b { color: #fff; }
+  a { color: var(--b); }
+  .install { text-align: center; padding: 26px 20px; }
+  esp-web-install-button:not(:defined) [slot=unsupported], esp-web-install-button:not(:defined) [slot=not-allowed] { display: none; }
+  esp-web-install-button button, .big {
+    font-weight: 700; font-size: 20px; font-family: inherit; color: #0d1117; background: linear-gradient(90deg, var(--b), var(--a));
+    border: 0; border-radius: 12px; padding: 18px 34px; cursor: pointer; }
+  .warn { background: #2b2111; border: 1px solid #5a4416; color: #f0d58c; border-radius: 10px; padding: 12px 14px; font-size: 15px; text-align: left; }
+  .ver { color: #8b949e; font-size: 14px; margin-top: 12px; }
+  .priv { border-color: #2d4a2d; background: #12201a; color: #a8c7b0; font-size: 15px; }
+  .two { display: flex; gap: 12px; flex-wrap: wrap; }
+  .two > div { flex: 1 1 240px; }
+  small { color: #8b949e; }
+  footer { text-align: center; color: #8b949e; font-size: 14px; margin-top: 26px; }
+  footer a { margin: 0 8px; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AUDI<span>STAT</span></h1>
+  <p class="sub">by DXXTHLY &middot; Steam friends or Spotify, on a tiny desk screen</p>
+
+  <div class="card">
+    <h2>What you need</h2>
+    <ul style="padding-left:20px;margin:0">
+      <li>The <b>ideaspark ESP32 board with the 1.9" screen</b></li>
+      <li>A <b>USB cable that carries data</b> (some cheap ones only charge)</li>
+      <li><b>Chrome or Edge on a computer</b> (Windows, Mac, Linux or a Chromebook)</li>
+    </ul>
+  </div>
+
+  <div class="card install">
+    <h2>Install</h2>
+    <p style="margin-top:0">Plug the board into your computer, then press the button and pick it from the list.</p>
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate" class="big">Install AUDISTAT</button>
+      <div slot="unsupported" class="warn">This browser can't talk to USB devices. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer. (Phones, Firefox and Safari can't do it.)</div>
+      <div slot="not-allowed" class="warn">The installer only works on the secure (https://) version of this page.</div>
+    </esp-web-install-button>
+    <div class="ver">Version __VERSION__ &middot; takes about a minute</div>
+  </div>
+
+  <div class="card">
+    <h2>Then</h2>
+    <ol>
+      <li>The screen shows <b>"Set up AUDISTAT"</b> with a QR code.</li>
+      <li>Scan it with your phone (or join the Wi-Fi <b>AUDISTAT-Setup</b>).</li>
+      <li>Pick <b>Steam Friends</b> or <b>Spotify</b>, fill in the page and press <b>Save</b>.</li>
+    </ol>
+    <p style="margin-bottom:0"><small>Full setup guide, including getting a Steam key or setting up Spotify:
+      <a href="https://github.com/DXXTHLY/Ideaspark-ESP32-Steam-Friends#readme">the AUDISTAT guide</a>.</small></p>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>Board not in the list?</h2>
+      <ol>
+        <li>Try another USB cable or port.</li>
+        <li>On Windows, install the <b>CH340 USB driver</b> (search "CH340 driver" on the maker's site, wch-ic.com), then try again.</li>
+        <li>If it says "Failed to connect", hold the <b>BOOT</b> button while you press Install, and let go once it starts.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Updating?</h2>
+      <p style="margin:0">Press Install again. When it asks whether to erase the board, say <b>no</b> to keep your settings and logins.</p>
+    </div>
+  </div>
+
+  <div class="card priv">
+    <b>&#128274; Private by design.</b> This page is a plain page on GitHub: it collects nothing and has no tracking.
+    The install goes straight from your browser to the board over USB. Your Wi-Fi, Steam key and Spotify login are only
+    ever entered on the board itself, never here.
+  </div>
+
+  <footer>AUDISTAT by DXXTHLY<br>
+    <a href="https://github.com/DXXTHLY/Ideaspark-ESP32-Steam-Friends">Code on GitHub</a>&middot;<a href="https://discord.com/invite/dg43fxqKPq">Discord</a>
+  </footer>
+</main>
+</body>
+</html>
