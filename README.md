@@ -12,9 +12,9 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
 **Actual Photos:**
 
 <p align="center">
-  <img src="images/photo-1.png" width="32%" alt="AUDISTAT showing Steam friends in game">
-  <img src="images/photo-2.png" width="32%" alt="AUDISTAT showing Steam friends online">
-  <img src="images/photo-3.png" width="32%" alt="AUDISTAT showing recently online friends">
+  <img src="images/Screenshot%202026-11-29%20173824.png" width="32%" alt="AUDISTAT showing Steam friends in game">
+  <img src="images/Screenshot%202026-11-29%20173921.png" width="32%" alt="AUDISTAT showing Steam friends online">
+  <img src="images/Screenshot%202026-11-29%20173940.png" width="32%" alt="AUDISTAT showing recently online friends">
 </p>
 
 
