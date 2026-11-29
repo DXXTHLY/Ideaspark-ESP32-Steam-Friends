@@ -10,7 +10,8 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
 ![AUDISTAT showing Steam friends and Spotify](images/hero.png)
 
 
-**Want one ready to go?** [Buy a finished display on Etsy *CURRENTLY DOWN*](https://www.etsy.com/listing/4455215621) · [Buy a case / stand on Etsy *CURRENTLY DOWN*](https://www.etsy.com/listing/4458257561)
+**Want one ready to go?** [Buy a finished display on Etsy *CURRENTLY DOWN*](https://www.etsy.com/listing/4455215621) 
+[Buy a case / stand on Etsy *CURRENTLY DOWN*](https://www.etsy.com/listing/4458257561)
 
 **Got a 3D printer?** The button-less case/shell is free to print yourself: [Steam Friends Display Stand V4 on Cults3D](https://cults3d.com/en/3d-model/gadget/steam-friends-display-stand-v4-3d-printed-esp32-1-9-tft-display-holder-for-id)
 
@@ -156,7 +157,7 @@ The board only has the one button, so it does a few jobs:
 
 ## What's new (AUDISTAT v3)
 
-The whole thing has been rebuilt. Compared to the old v2.0:
+The whole thing has been rebuilt. Compared to the old (Ideaspark-ESP32-Steam-Friends v2.0):
 
 - **Setup from your phone** with a QR code, instead of typing your Wi-Fi and keys into the code or the generator tool
 - **Spotify mode**, with album art, colours from the album, a clock when nothing plays, listening stats and screensavers
