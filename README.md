@@ -9,6 +9,11 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
 
 ![AUDISTAT showing Steam friends and Spotify](images/hero.png)
 
+**Actual Photos:**
+<img width="630" height="427" alt="image" src="https://github.com/user-attachments/assets/ada97511-4215-456e-b143-d10a689eecee" />
+<img width="658" height="466" alt="image" src="https://github.com/user-attachments/assets/e13eda58-38f2-4f91-8820-62f4b58841a5" />
+<img width="628" height="430" alt="image" src="https://github.com/user-attachments/assets/12b426b8-d9ea-4c67-95b7-3b232b56f08d" />
+
 
 **Want one ready to go?**
 - [Buy a finished display on Etsy](https://www.etsy.com/listing/4455215621) [CURRENTLY DOWN]
