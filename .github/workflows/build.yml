@@ -1,0 +1,72 @@
+name: Build and publish the installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install the ESP32 board package and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install ArduinoJson TJpg_Decoder
+
+      - name: Compile (ESP32 Dev Module, Huge APP)
+        run: |
+          arduino-cli compile \
+            --fqbn "esp32:esp32:esp32:PartitionScheme=huge_app" \
+            --export-binaries --output-dir build \
+            AUDISTAT
+
+      - name: Make the one-file installer image
+        run: |
+          mkdir -p docs/firmware
+          if [ -f build/AUDISTAT.ino.merged.bin ]; then
+            cp build/AUDISTAT.ino.merged.bin docs/firmware/audistat.bin
+          else
+            pip install esptool
+            BOOT_APP0=$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -n 1)
+            python -m esptool --chip esp32 merge_bin -o docs/firmware/audistat.bin \
+              0x1000 build/AUDISTAT.ino.bootloader.bin \
+              0x8000 build/AUDISTAT.ino.partitions.bin \
+              0xe000 "$BOOT_APP0" \
+              0x10000 build/AUDISTAT.ino.bin
+          fi
+          VERSION=$(grep -o 'AUDISTAT  v[0-9.]*' AUDISTAT/AUDISTAT.ino | head -n 1 | sed 's/.* v//')
+          sed -i "s/__VERSION__/${VERSION}/g" docs/manifest.json docs/index.html
+          ls -la build docs/firmware
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
