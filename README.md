@@ -139,7 +139,7 @@ No client secret and no third-party token websites. The login stays on the displ
 
 ![Screensavers](images/screensavers.png)
 
-*(Shout out to Wayne, Hyphonix, Skarz and Chokka for being my test friends. Their profile pictures here are placeholders.)*
+*(All screenshots are just mock-ups. Friends list will actually show your friends pictures unless they do not have one or their account itself is private)*
 
 ---
 
@@ -152,6 +152,8 @@ The board only has the one button, so it does a few jobs:
 | **Tap** | Next page / next friend | Show the last song |
 | **Hold 1 second** | List ↔ Spotlight | Preview the screensaver |
 | **Hold 5 seconds** | Back to setup | Back to setup |
+
+*I understand the case does not have two buttons/slots for the buttons on the screen as the original version did not need them. These buttons also don't NEED to be used as it sits on the desk. If you have a 3D print for this, I wouldn't mind checking it out. Link me!*
 
 ---
 
