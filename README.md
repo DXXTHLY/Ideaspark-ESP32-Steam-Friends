@@ -1,4 +1,4 @@
-# Ideaspark-ESP32-Steam-Friends
+# Ideaspark-ESP32-Steam-Friends-Spotify
 
 ### Now called **AUDISTAT**: Steam friends *and* Spotify on the ideaspark ESP32 1.9" board
 
