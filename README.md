@@ -136,7 +136,7 @@ You don't need TFT_eSPI anymore, and there's no `User_Setup.h` to edit. The scre
 - **A small breadboard**, only to split 3 wires that go to more than one pin. A tiny solderable one is tidier inside a case: [like this](https://www.amazon.com/dp/B081MSKJJX)
 - **Micro SD card** *(optional)*, FAT32, up to 32 GB, for lots of button pictures and big GIFs
 - **Micro USB to USB-C adapter** *(optional)* if you'd rather use USB-C cables
-- **A case** *(optional)*: I used [this one on Thingiverse](https://www.thingiverse.com/thing:3461768). Anything works, even cardboard.
+- **A case** *(optional)*: I used the [2.8" TFT ILI9341 SPI Case by AlexSk on Thingiverse](https://www.thingiverse.com/thing:3461768). Anything works, even cardboard.
 
 ### Wiring
 
@@ -410,5 +410,6 @@ Thanks to the people behind these:
 - [AnimatedGIF](https://github.com/bitbank2/AnimatedGIF) by Larry Bank (Apache 2.0, included in `AUDISTAT/src/AnimatedGIF`)
 - [Inter](https://rsms.me/inter/) typeface by Rasmus Andersson (SIL Open Font License)
 - [ESP Web Tools](https://esphome.github.io/esp-web-tools/) for the browser installer
+- [AlexSk](https://www.thingiverse.com/AlexSk/designs) for the [2.8" TFT ILI9341 SPI Case](https://www.thingiverse.com/thing:3461768) my touch screen build lives in
 
 Licensed under the MIT License. See [LICENSE](LICENSE).
