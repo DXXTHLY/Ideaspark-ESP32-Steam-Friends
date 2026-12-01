@@ -3,7 +3,7 @@
 #pragma once
 #include <Arduino.h>
 
-enum Mode : uint8_t { MODE_STEAM, MODE_SPOTIFY };
+enum Mode : uint8_t { MODE_STEAM, MODE_SPOTIFY, MODE_NONE };   // MODE_NONE: just the buttons (2.8" touch screen)
 
 struct Settings {
   uint8_t mode;                // what the display shows: Steam friends or Spotify
@@ -29,6 +29,15 @@ struct Settings {
   bool    sp_colors;           // tint the screen with the album's colours
   uint8_t ss_after;            // minutes of nothing playing before the screensaver, 0 = never
   uint8_t ss_type;             // which screensaver, see SAVERS in music.cpp
+  // Screen
+  uint8_t lcd_type;            // LCD_AUTO, LCD_19 or LCD_28 (see display.h)
+  uint8_t lcd_fix;             // 2.8" colour fix: 1 = invert, 2 = swap red/blue, 3 = both
+  bool    tc_ok;               // touch has been calibrated
+  int16_t tc[4];               // raw touch readings at x=20, x=300, y=20, y=220
+  bool    tc_swap, tc_flip;    // the touch chip's X/Y are swapped; screen was flipped when calibrating
+  // Buttons (2.8" touch screen)
+  uint8_t deck_back;           // seconds without a touch before the buttons hide, 0 = never
+  bool    deck_bt;             // act as a Bluetooth keyboard
 };
 extern Settings cfg;
 extern uint8_t running_mode;   // the mode running right now (cfg.mode can change before the restart)
@@ -36,5 +45,6 @@ extern uint8_t running_mode;   // the mode running right now (cfg.mode can chang
 void cfg_load();
 void cfg_save();
 bool cfg_ready();              // enough is filled in to start (Wi-Fi + what the chosen mode needs)
-void cfg_save_login();         // just the Spotify login (it changes now and then)
+void cfg_save_login();
+void cfg_save_touch();         // the touch calibration         // just the Spotify login (it changes now and then)
 void cfg_reset();

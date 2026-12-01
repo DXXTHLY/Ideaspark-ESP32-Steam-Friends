@@ -3,6 +3,7 @@
 #include "gif.h"
 #include "display.h"
 #include <LittleFS.h>
+#include "store.h"
 
 #include "src/AnimatedGIF/AnimatedGIF.h"   // included with AUDISTAT: nothing extra to install
 
@@ -11,7 +12,7 @@ static int off_x, off_y;                 // where the GIF's top-left corner land
 static uint16_t line[SCR_W];
 
 static void* g_open(const char* name, int32_t* size) {
-  File* f = new File(LittleFS.open(name, "r"));
+  File* f = new File(media().open(name, "r"));
   if (!*f) { delete f; return nullptr; }
   *size = f->size();
   return f;
@@ -32,9 +33,10 @@ static int32_t g_seek(GIFFILE* gf, int32_t pos) {
   return gf->iPos;
 }
 
+int gif_height() { return has_touch() ? LCD_H : SCR_H; }
 static void g_draw(GIFDRAW* d) {
   int y = off_y + d->iY + d->y;
-  if (y < 0 || y >= SCR_H) return;
+  if (y < 0 || y >= gif_height()) return;
   int x0 = off_x + d->iX;
   const uint8_t* src = d->pPixels;
   int w = d->iWidth;
@@ -43,7 +45,7 @@ static void g_draw(GIFDRAW* d) {
   if (w <= 0) return;
   if (!d->ucHasTransparency) {
     for (int i = 0; i < w; i++) line[i] = d->pPalette[src[i]];
-    lcd_rows(x0, y, w, 1, line);
+    lcd_rows_full(x0, y, w, 1, line);
     return;
   }
   // with see-through pixels, send only the solid runs so the previous frame shows through
@@ -52,11 +54,12 @@ static void g_draw(GIFDRAW* d) {
     while (i < w && src[i] == d->ucTransparent) i++;
     int start = i, n = 0;
     while (i < w && src[i] != d->ucTransparent) line[n++] = d->pPalette[src[i++]];
-    if (n) lcd_rows(x0 + start, y, n, 1, line);
+    if (n) lcd_rows_full(x0 + start, y, n, 1, line);
   }
 }
 
-bool gif_available() { return LittleFS.exists(GIF_PATH); }
+const char* gif_path() { static char p[32]; media_path(p, sizeof(p), GIF_PATH); return p; }
+bool gif_available() { return media().exists(gif_path()); }
 
 bool gif_start() {
   if (gif) return true;
@@ -64,9 +67,9 @@ bool gif_start() {
   gif = new AnimatedGIF;
   if (!gif) return false;
   gif->begin(LITTLE_ENDIAN_PIXELS);
-  if (!gif->open(GIF_PATH, g_open, g_close, g_read, g_seek, g_draw)) { delete gif; gif = nullptr; return false; }
+  if (!gif->open(gif_path(), g_open, g_close, g_read, g_seek, g_draw)) { delete gif; gif = nullptr; return false; }
   off_x = (SCR_W - gif->getCanvasWidth()) / 2;
-  off_y = (SCR_H - gif->getCanvasHeight()) / 2;
+  off_y = (gif_height() - gif->getCanvasHeight()) / 2;
   lcd_clear(0);
   return true;
 }

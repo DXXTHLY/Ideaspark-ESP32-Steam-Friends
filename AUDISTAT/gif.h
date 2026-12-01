@@ -3,7 +3,10 @@
 #include <Arduino.h>
 
 #define GIF_PATH "/saver.gif"
-#define GIF_MAX_BYTES 700000          // the storage has room for about this much
+#define GIF_MAX_BYTES 700000          // biggest GIF taken in the board's own storage (less if it's fuller)
+#define GIF_MAX_SD    4000000         // ...and on an SD card
+int gif_height();                      // 170, or 240 on the 2.8" screen (the GIF gets the whole screen)
+const char* gif_path();                // where the GIF is kept (on the SD card if there is one)
 
 bool gif_available();                 // a GIF has been uploaded (and can be played)
 bool gif_start();                     // open it and clear the screen (false if it can't be played)

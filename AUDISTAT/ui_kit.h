@@ -40,3 +40,6 @@ void steam_scene();                   // draw (called per strip)
 void music_ui_begin();
 bool music_ui_step(int button_event); // true when it already drew the screen itself (GIFs)
 void music_scene();
+bool music_screen_off();               // the "Nothing" screensaver is on (backlight off)
+bool music_saver_showing();
+void music_ui_hide();                  // the buttons are covering the screen: stop the GIF

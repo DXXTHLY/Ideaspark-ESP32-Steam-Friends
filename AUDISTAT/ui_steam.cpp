@@ -30,7 +30,8 @@ static View view = V_LIST;
 static int page, prev_page, spot;
 static uint32_t page_t0, slide_t0;
 static bool sliding;
-#define PER_PAGE 4
+#define PER_PAGE ((SCR_H - 37) / 33)    // 4 rows, or 6 when it fills the 2.8" screen
+#define OY ((SCR_H - 170) / 2)           // centres the other views on the taller screen
 
 static int list_pages() { return max(1, (norder + PER_PAGE - 1) / PER_PAGE); }
 static int total_pages() { return list_pages() + (cfg.show_recent && nrecent ? 1 : 0); }
@@ -80,12 +81,12 @@ static void list_page(int p, int ox) {
     return;
   }
   if (!norder) {
-    dot(ox + 160, 70, 22, accent(), 40);
-    dot(ox + 160, 70, 12, accent(), 90);
-    text_center(ox + 160, 102, "Nobody's online right now", F_BODY, WHITE);
+    dot(ox + 160, OY + 70, 22, accent(), 40);
+    dot(ox + 160, OY + 70, 12, accent(), 90);
+    text_center(ox + 160, OY + 102, "Nobody's online right now", F_BODY, WHITE);
     char ago[24]; format_ago(ago, last_update);
     char line[40]; snprintf(line, sizeof(line), "Checked %s", ago);
-    text_center(ox + 160, 124, line, F_SMALL, FAINT);
+    text_center(ox + 160, OY + 124, line, F_SMALL, FAINT);
     return;
   }
   for (int i = 0; i < PER_PAGE; i++) {
@@ -99,7 +100,7 @@ static void page_dots() {
   int n = total_pages();
   if (n < 2) return;
   int w = (n - 1) * 10, x0 = 160 - w / 2;
-  for (int i = 0; i < n; i++) dot(x0 + i * 10, 165, i == page ? 3 : 2, i == page ? accent() : FAINT);
+  for (int i = 0; i < n; i++) dot(x0 + i * 10, SCR_H - 5, i == page ? 3 : 2, i == page ? accent() : FAINT);
 }
 
 static void scene_list() {
@@ -110,6 +111,10 @@ static void scene_list() {
     list_page(prev_page, -off);
     list_page(page, SCR_W - off);
   } else list_page(page, 0);
+  // the next page's pictures load while this one is showing, so they're there when it slides in
+  int np = (page + 1) % total_pages();
+  if (!is_recent_page(np)) for (int i = 0; i < PER_PAGE; i++) { int k = np * PER_PAGE + i; if (k < norder) avatar_soon(friends[order[k]]); }
+  else for (int i = 0; i < PER_PAGE && i < nrecent; i++) avatar_soon(friends[recent[i]]);
   header(is_recent_page(page) ? "Recently online" : "Friends");
   page_dots();
 }
@@ -117,31 +122,31 @@ static void scene_list() {
 static void scene_spotlight() {
   draw_background();
   header("Spotlight");
-  if (!norder) { text_center(160, 80, "Nobody's online right now", F_BODY, WHITE); return; }
+  if (!norder) { text_center(160, OY + 80, "Nobody's online right now", F_BODY, WHITE); return; }
   int idx = order[spot % norder];
   const Friend& f = friends[idx];
   uint16_t col = group_colour(f.group);
-  ring(56, 92, 42, 3, col, 0, 1);
+  ring(56, OY + 92, 38, 3, col, 0, 1);                    // status-coloured ring around a round picture
   const uint16_t* big = big_avatar(idx);
-  if (big) image(24, 60, 64, 64, big, 12);
-  else avatar(24, 60, 64, f, 12);
+  if (big) image(24, OY + 60, 64, 64, big, 32);
+  else avatar(24, OY + 60, 64, f, 32);
   uint32_t t = millis() - page_t0;
-  text_marquee(112, 44, 198, f.name, F_TITLE, WHITE, t);
-  text(112, 72, f.group == G_PLAYING ? "Playing" : state_name(f.state), F_SMALL, col);
-  if (f.group == G_PLAYING) text_marquee(112, 88, 198, f.game, F_BODY, WHITE, t);
+  text_marquee(112, OY + 44, 198, f.name, F_TITLE, WHITE, t);
+  text(112, OY + 72, f.group == G_PLAYING ? "Playing" : state_name(f.state), F_SMALL, col);
+  if (f.group == G_PLAYING) text_marquee(112, OY + 88, 198, f.game, F_BODY, WHITE, t);
   uint32_t now = now_unix();
   if (f.since && now > f.since) {
     char d[20], line[32];
     format_duration(d, now - f.since);
     if (now - f.since < 60) strcpy(line, "just started");
     else snprintf(line, sizeof(line), "for %s", d);
-    text(112, f.group == G_PLAYING ? 110 : 90, line, F_SMALL, DIM);
+    text(112, OY + (f.group == G_PLAYING ? 110 : 90), line, F_SMALL, DIM);
   }
   char pos[16]; sprintf(pos, "%d of %d", spot % norder + 1, norder);
-  text_right(310, 140, pos, F_SMALL, FAINT);
+  text_right(310, OY + 140, pos, F_SMALL, FAINT);
   float prog = min(1.0f, (millis() - page_t0) / (cfg.page_secs * 1000.0f));
-  rrect(112, 160, 198, 3, 1, RGB(40, 50, 62));
-  rrect(112, 160, max(3, (int)(198 * prog)), 3, 1, accent());
+  rrect(112, OY + 160, 198, 3, 1, RGB(40, 50, 62));
+  rrect(112, OY + 160, max(3, (int)(198 * prog)), 3, 1, accent());
 }
 
 static void scene_status() {                    // loading / problems
@@ -157,12 +162,12 @@ static void scene_status() {                    // loading / problems
     case S_PRIVATE:   a = "Your friends list is private"; b = "On Steam: Edit Profile > Privacy Settings"; break;
     case S_BAD_ID:    a = "Couldn't find that Steam profile"; b = "Fix it on the settings page:"; break;
   }
-  if (spin) spinner(160, 66, 18);
-  else error_badge(160, 66);
-  text_center(160, 96, a, F_BODY, WHITE);
-  if (text_width(b, F_SMALL) <= 300) text_center(160, 118, b, F_SMALL, DIM);
-  else text_marquee(10, 118, 300, b, F_SMALL, DIM, millis());
-  if (steam_status == S_LOADING && net_stage[0]) text_center(160, 140, net_stage, F_SMALL, FAINT);
+  if (spin) spinner(160, OY + 66, 18);
+  else error_badge(160, OY + 66);
+  text_center(160, OY + 96, a, F_BODY, WHITE);
+  if (text_width(b, F_SMALL) <= 300) text_center(160, OY + 118, b, F_SMALL, DIM);
+  else text_marquee(10, OY + 118, 300, b, F_SMALL, DIM, millis());
+  if (steam_status == S_LOADING && net_stage[0]) text_center(160, OY + 140, net_stage, F_SMALL, FAINT);
   if (steam_status == S_NET_ERROR) {
     char why[48]; int c = net_last_code;
     if (c == -100)     strcpy(why, "Steam's reply was cut short");
@@ -170,16 +175,16 @@ static void scene_status() {                    // loading / problems
     else if (c >= 500) snprintf(why, sizeof(why), "Steam is having problems (%d)", c);
     else if (c > 0)    snprintf(why, sizeof(why), "Steam answered with code %d", c);
     else               snprintf(why, sizeof(why), "Couldn't connect (error %d)", c);
-    text_center(160, 136, why, F_SMALL, FAINT);
+    text_center(160, OY + 136, why, F_SMALL, FAINT);
     if (net_diag[0]) {
-      if (text_width(net_diag, F_SMALL) <= 304) text_center(160, 152, net_diag, F_SMALL, FAINT);
-      else text_marquee(8, 152, 304, net_diag, F_SMALL, FAINT, millis());
+      if (text_width(net_diag, F_SMALL) <= 304) text_center(160, OY + 152, net_diag, F_SMALL, FAINT);
+      else text_marquee(8, OY + 152, 304, net_diag, F_SMALL, FAINT, millis());
     }
   }
-  if (steam_status == S_PRIVATE) text_center(160, 138, "Set \"Friends List\" to Public", F_SMALL, accent());
+  if (steam_status == S_PRIVATE) text_center(160, OY + 138, "Set \"Friends List\" to Public", F_SMALL, accent());
   if (steam_status == S_BAD_KEY || steam_status == S_BAD_ID) {
     char ip[48]; snprintf(ip, sizeof(ip), "%s.local  or  %s", HOST_NAME, WiFi.localIP().toString().c_str());
-    text_center(160, 138, ip, F_SMALL, accent());
+    text_center(160, OY + 138, ip, F_SMALL, accent());
   }
 }
 

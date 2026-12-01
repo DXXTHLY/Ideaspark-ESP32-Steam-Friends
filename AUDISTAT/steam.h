@@ -53,6 +53,7 @@ void steam_unlock();
 void steam_refresh_now();
 bool steam_next_alert(Alert& a);
 const uint16_t* avatar_of(const Friend& f);          // 32x32 or nullptr
+void avatar_soon(const Friend& f);                  // this friend is on the next page: get the picture ready
 void steam_want_big(int16_t idx);                    // ask for a 64x64 avatar
 const uint16_t* big_avatar(int16_t idx);             // ready 64x64 or nullptr
 uint32_t now_unix();                                 // 0 until the clock is set

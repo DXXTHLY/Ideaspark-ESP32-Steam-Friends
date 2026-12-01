@@ -35,6 +35,14 @@ void cfg_load() {
   cfg.sp_colors   = prefs.getBool("spcol", true);
   cfg.ss_after    = prefs.getUChar("ssafter", 5);
   cfg.ss_type     = prefs.getUChar("sstype", 0);
+  cfg.lcd_type    = prefs.getUChar("lcd", 0);
+  cfg.lcd_fix     = prefs.getUChar("lcdfix", 0);
+  cfg.tc_ok       = prefs.getBool("tcok3", false);
+  prefs.getBytes("tc", cfg.tc, sizeof(cfg.tc));
+  cfg.tc_swap     = prefs.getBool("tcswap", false);
+  cfg.tc_flip     = prefs.getBool("tcflip", false);
+  cfg.deck_back   = prefs.getUChar("dback", 10);
+  cfg.deck_bt     = prefs.getBool("dbt", true);
   prefs.end();
 }
 
@@ -65,8 +73,21 @@ void cfg_save() {
   prefs.putBool("spcol", cfg.sp_colors);
   prefs.putUChar("ssafter", cfg.ss_after);
   prefs.putUChar("sstype", cfg.ss_type);
+  prefs.putUChar("lcd", cfg.lcd_type);
+  prefs.putUChar("lcdfix", cfg.lcd_fix);
+  prefs.putUChar("dback", cfg.deck_back);
+  prefs.putBool("dbt", cfg.deck_bt);
   prefs.end();
   cfg_save_login();
+}
+
+void cfg_save_touch() {
+  prefs.begin("audistat", false);
+  prefs.putBool("tcok3", cfg.tc_ok);
+  prefs.putBytes("tc", cfg.tc, sizeof(cfg.tc));
+  prefs.putBool("tcswap", cfg.tc_swap);
+  prefs.putBool("tcflip", cfg.tc_flip);
+  prefs.end();
 }
 
 void cfg_save_login() {
@@ -78,6 +99,7 @@ void cfg_save_login() {
 
 bool cfg_ready() {
   if (!cfg.ssid.length()) return false;
+  if (cfg.mode == MODE_NONE) return true;
   if (cfg.mode == MODE_SPOTIFY) return cfg.sp_client.length() > 0;   // the Spotify login itself happens later, at audistat.local
   return cfg.key.length() && cfg.profile.length();
 }

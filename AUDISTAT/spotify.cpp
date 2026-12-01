@@ -20,8 +20,8 @@ uint32_t today_ms;
 char sp_login_msg[96];
 
 static SemaphoreHandle_t lock;
-void sp_lock()   { xSemaphoreTake(lock, portMAX_DELAY); }
-void sp_unlock() { xSemaphoreGive(lock); }
+void sp_lock()   { if (lock) xSemaphoreTake(lock, portMAX_DELAY); }   // no lock when Spotify isn't running
+void sp_unlock() { if (lock) xSemaphoreGive(lock); }
 
 static uint16_t* art;                   // the picture on screen
 static String access_token;             // short-lived (one hour)

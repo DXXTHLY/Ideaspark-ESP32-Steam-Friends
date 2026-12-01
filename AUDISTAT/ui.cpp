@@ -8,6 +8,9 @@
 #include "net.h"
 #include "portal.h"
 #include "qr.h"
+#include "deck.h"
+#include "keys.h"
+#include "upgrade.h"
 #include <WiFi.h>
 #include <LittleFS.h>
 #include <TJpg_Decoder.h>
@@ -144,7 +147,7 @@ int button() {
 
 // ---------------------------------------------------------------- brightness
 static uint8_t cur_bright;
-static void update_brightness() {
+static uint8_t bright_target() {          // the brightness setting, dimmed at night if that's switched on
   uint8_t target = cfg.bright;
   time_t now = time(nullptr);
   if (cfg.night && now > 1700000000) {
@@ -153,13 +156,108 @@ static void update_brightness() {
                                                : (tm.tm_hour >= cfg.night_from && tm.tm_hour < cfg.night_to);
     if (night) target = max(8, cfg.bright / 6);
   }
+  return target;
+}
+static void update_brightness() {
+  bool off = running_mode != MODE_STEAM && music_screen_off() && !deck_showing();
+  if (off) { if (cur_bright) { cur_bright = cur_bright > 12 ? cur_bright - 12 : 0; lcd_brightness(cur_bright); } return; }
+  uint8_t target = bright_target();
   if (cur_bright != target) { cur_bright += cur_bright < target ? 1 : -1; lcd_brightness(cur_bright); }
+}
+
+// ---------------------------------------------------------------- 2.8" screen: bars around the 320x170 area
+static bool in_setup, bars_live, big_qr;   // bars_live: started up, so the status bar can show Bluetooth; big_qr: setup shows only the QR code
+static bool dark_screen() { return running_mode != MODE_STEAM && music_saver_showing() && !in_setup; }
+static void bar_back(bool top) {
+  if (in_setup && big_qr) { fill(0, 0, SCR_W, LCD_H, WHITE); return; }
+  const Theme& t = theme();
+  uint16_t c = dark_screen() ? 0 : top ? t.top : t.bottom;
+  if (album_tint() && !dark_screen() && t.style != 3) c = top ? mix(t.top, sp_accent, 70) : mix(t.bottom, sp_accent, 17);
+  if (t.style == 3 && !dark_screen()) c = mix(RGB(10, 10, 12), 0, cfg.bg_dim);
+  fill(0, 0, SCR_W, LCD_H, c);
+}
+static void bar_top() {
+  bar_back(true);
+  if (in_setup || !bars_live || !buttons_on()) return;
+  const char* bt = keys_connected() ? "Buttons connected" : "Pair: " KEYS_NAME;
+  uint16_t c = keys_connected() ? C_GAME : FAINT;
+  dot(16, 17, 3, c);
+  text(26, 9, bt, F_SMALL, c);
+}
+static void bar_bottom() {
+  bar_back(false);
+  if ((!in_setup && (!bars_live || !buttons_on())) || (in_setup && big_qr)) return;
+  const char* hint = in_setup ? "Tap the screen for a bigger code" : "Tap anywhere for your buttons";
+  text_center(SCR_W / 2, 10, hint, F_SMALL, dark_screen() ? RGB(40, 44, 50) : FAINT);
+}
+
+// ---------------------------------------------------------------- 2.8" screen: touch calibration
+static int cal_step, cal_prog, cal_done;
+static const int CAL[3][2] = { { 20, 20 }, { 300, 20 }, { 20, 220 } };
+static const int CAL_HOLD = 20;          // readings needed for one dot
+static void scene_cal() {
+  // your finger covers the dot, so all the feedback is in the middle of the screen
+  fill(0, 0, SCR_W, LCD_H, cal_done ? RGB(20, 110, 50) : RGB(10, 12, 16));
+  if (cal_done) {
+    text_center(160, 96, "Got it!", F_TITLE, WHITE);
+    text_center(160, 128, cal_step < 2 ? "Let go, then press the next dot" : "Let go", F_SMALL, WHITE);
+  } else {
+    text_center(160, 84, "Touch setup", F_TITLE, WHITE);
+    text_center(160, 116, "Press and hold the dot", F_SMALL, DIM);
+    char n[16]; snprintf(n, sizeof(n), "%d of 3", cal_step + 1);
+    text_center(160, 134, n, F_SMALL, FAINT);
+    rrect(90, 160, 140, 10, 5, RGB(40, 46, 56));                // fills up while you hold
+    if (cal_prog) rrect(90, 160, max(10, 140 * cal_prog / CAL_HOLD), 10, 5, C_GAME);
+  }
+  int x = CAL[cal_step][0], y = CAL[cal_step][1];
+  ring(x, y, 12, 2, cal_done ? WHITE : C_ON, 0, 1);
+  fill(x - 16, y, 33, 1, WHITE); fill(x, y - 16, 1, 33, WHITE);
+  dot(x, y, 4, cal_done ? WHITE : C_ON);
+}
+static void touch_calibrate() {
+  int raw[3][2];
+  lcd_brightness(255);
+  for (;;) {
+    for (cal_step = 0; cal_step < 3; cal_step++) {
+      cal_done = 0; cal_prog = 0;
+      lcd_frame_full(scene_cal);
+      int rx, ry; long sx = 0, sy = 0;
+      while (touch_raw(rx, ry)) delay(10);                      // let go first
+      while (cal_prog < CAL_HOLD) {
+        if (touch_raw(rx, ry)) { sx += rx; sy += ry; cal_prog++; }
+        else if (cal_prog) { cal_prog = 0; sx = sy = 0; lcd_frame_full(scene_cal); }
+        if (cal_prog && cal_prog % 4 == 0) lcd_frame_full(scene_cal);
+        delay(15);
+      }
+      raw[cal_step][0] = sx / CAL_HOLD; raw[cal_step][1] = sy / CAL_HOLD;
+      cal_done = 1;
+      lcd_frame_full(scene_cal);
+      while (touch_raw(rx, ry)) delay(10);
+      delay(300);
+    }
+    // the first two dots are side by side: whichever reading changed most is left-right
+    bool swap = abs(raw[1][1] - raw[0][1]) > abs(raw[1][0] - raw[0][0]);
+    int a = swap ? 1 : 0, b = swap ? 0 : 1;
+    cfg.tc[0] = raw[0][a]; cfg.tc[1] = raw[1][a];
+    cfg.tc[2] = raw[0][b]; cfg.tc[3] = raw[2][b];
+    if (abs(cfg.tc[1] - cfg.tc[0]) > 400 && abs(cfg.tc[3] - cfg.tc[2]) > 400) {
+      cfg.tc_swap = swap; cfg.tc_flip = cfg.flip; cfg.tc_ok = true;
+      cfg_save_touch();
+      return;
+    }
+  }
 }
 
 void ui_begin() {
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   lcd_flip(cfg.flip);
   bg_load();
+  lcd_bars(bar_top, bar_bottom);
+}
+void ui_touch_setup() {
+  if (!has_touch()) return;
+  int rx, ry;
+  if (!cfg.tc_ok || touch_raw(rx, ry)) touch_calibrate();        // first time, or a finger on the screen while it starts
 }
 
 // ---------------------------------------------------------------- splash
@@ -186,7 +284,6 @@ bool want_setup() { bool f = force_setup; force_setup = false; return f || !cfg_
 
 // ---------------------------------------------------------------- setup screen
 static QR qr;
-static bool big_qr;                              // BOOT tap: show only the code, as large as it goes
 static void draw_qr(int x0, int y0, int s, int pad) {
   int q = qr.size * s;
   rrect(x0 - pad, y0 - pad, q + pad * 2, q + pad * 2, 10, WHITE);
@@ -195,15 +292,17 @@ static void draw_qr(int x0, int y0, int s, int pad) {
       if (qr.dark(x, y)) fill(x0 + x * s, y0 + y * s, s, s, RGB(0, 0, 0));
 }
 static void scene_setup() {
-  if (big_qr) {
-    fill(0, 0, SCR_W, SCR_H, WHITE);
-    int s = (SCR_H - 16) / qr.size, q = qr.size * s;
-    draw_qr((SCR_W - q) / 2, (SCR_H - q) / 2, s, 0);
-    text_center(40, 70, "Scan", F_BODY, RGB(40, 48, 58));
-    text_center(40, 90, "with your", F_SMALL, RGB(90, 98, 110));
-    text_center(40, 104, "camera", F_SMALL, RGB(90, 98, 110));
-    text_center(280, 76, "Tap BOOT", F_SMALL, RGB(90, 98, 110));
-    text_center(280, 90, "to go back", F_SMALL, RGB(90, 98, 110));
+  if (big_qr) {                                   // the 2.8" screen uses all of its height for it
+    int H = has_touch() ? LCD_H : SCR_H, oy = (H - SCR_H) / 2;
+    fill(0, 0, SCR_W, H, WHITE);
+    int s = min((H - 16) / qr.size, 180 / qr.size), q = qr.size * s;   // leave room for the words at the sides
+    draw_qr((SCR_W - q) / 2, (H - q) / 2, s, 0);
+    int lx = (SCR_W - q) / 4, rx = SCR_W - lx;
+    text_center(lx, oy + 70, "Scan", F_BODY, RGB(40, 48, 58));
+    text_center(lx, oy + 90, "with your", F_SMALL, RGB(90, 98, 110));
+    text_center(lx, oy + 104, "camera", F_SMALL, RGB(90, 98, 110));
+    text_center(rx, oy + 76, has_touch() ? "Tap" : "Tap BOOT", F_SMALL, RGB(90, 98, 110));
+    text_center(rx, oy + 90, "to go back", F_SMALL, RGB(90, 98, 110));
     return;
   }
   draw_background();
@@ -212,13 +311,14 @@ static void scene_setup() {
   text(28, 58, SETUP_AP_NAME, F_SMALL, accent());
   text(14, 80, "2  Setup page pops up", F_SMALL, DIM);
   text(28, 96, "(or open 192.168.4.1)", F_SMALL, FAINT);
-  text(14, 118, "3  Pick Steam or Spotify", F_SMALL, DIM);
+  text(14, 118, has_touch() ? "3  Pick what it shows" : "3  Pick Steam or Spotify", F_SMALL, DIM);
   text(28, 134, "and press Save", F_SMALL, FAINT);
-  text(14, 154, "Tap BOOT for a bigger code", F_SMALL, FAINT);
+  if (!has_touch()) text(14, 154, "Tap BOOT for a bigger code", F_SMALL, FAINT);
   int s = 4, q = qr.size * s;
   draw_qr(SCR_W - q - 16, (SCR_H - q) / 2, s, 10);
 }
 void ui_setup_screen() {
+  in_setup = true;
   qr_make(qr, "WIFI:T:nopass;S:" SETUP_AP_NAME ";;");
   lcd_brightness(cfg.bright);
   uint32_t last = 0;
@@ -226,9 +326,18 @@ void ui_setup_screen() {
   btn_was_down = btn_long_fired = digitalRead(PIN_BUTTON) == LOW;   // ignore a button still held from start-up
   for (;;) {
     portal_loop();
+    upd_serial_loop();
     if (restart_at && millis() > restart_at) ESP.restart();
     if (button() == B_SHORT) { big_qr = !big_qr; dirty = true; }
-    if (dirty || millis() - last > 1000) { last = millis(); dirty = false; lcd_frame(scene_setup); }
+    int tx, ty;
+    static bool was_touched;
+    bool touched = touch_read(tx, ty);
+    if (touched && !was_touched) { big_qr = !big_qr; dirty = true; }
+    was_touched = touched;
+    if (dirty || millis() - last > 1000) {
+      last = millis(); dirty = false;
+      if (big_qr && has_touch()) lcd_frame_full(scene_setup); else lcd_frame(scene_setup);
+    }
     delay(2);
   }
 }
@@ -323,6 +432,7 @@ static void steam_frame() { steam_scene(); draw_toast(); }
 static void music_frame() { music_scene(); draw_toast(); }
 
 void ui_loop() {
+  bars_live = true;
   if (settings_changed) { settings_changed = false; lcd_flip(cfg.flip); }
   if (background_changed) { background_changed = false; bg_load(); }
   update_brightness();
@@ -331,7 +441,21 @@ void ui_loop() {
   if (b == B_SHORT && toast_on) { toast_on = false; b = B_NONE; }   // a tap closes a pop-up first
   if (toast_on && millis() - toast_t0 > 5950) toast_on = false;
 
-  if (running_mode == MODE_SPOTIFY) {
+  if (has_touch()) {
+    if (b == B_SHORT && deck_showing()) { deck_hide(); b = B_NONE; }   // BOOT puts the buttons away
+    bool was = deck_showing();
+    int press;
+    if (deck_step(press)) {                         // the buttons are up: they own the screen
+      if (!was) { music_ui_hide(); cur_bright = bright_target(); lcd_brightness(cur_bright); }   // wake straight up (night dimming included)
+      if (running_mode == MODE_STEAM) steam_ui_step(B_NONE);   // keeps pop-ups and pages going
+      if (restart_at && millis() > restart_at) ESP.restart();
+      return;
+    }
+    if (press == 2) b = B_LONG;                    // holding the screen works like holding BOOT
+    else if (press == 1 && b == B_NONE) b = B_SHORT;   // buttons off: tapping works like tapping BOOT
+  }
+
+  if (running_mode != MODE_STEAM) {
     if (!music_ui_step(b)) {
       sp_lock();                                   // the album picture can't change mid-frame
       lcd_frame(music_frame);
@@ -340,6 +464,7 @@ void ui_loop() {
   } else {
     steam_ui_step(b);
     steam_lock();
+    lcd_area(!buttons_on());                       // 2.8" screen: Steam gets the whole screen (6 friends a page)
     lcd_frame(steam_frame);
     steam_unlock();
   }

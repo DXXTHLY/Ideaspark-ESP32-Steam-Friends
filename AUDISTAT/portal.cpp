@@ -6,6 +6,14 @@
 #include "spotify.h"
 #include "net.h"
 #include "gif.h"
+#include "display.h"
+#include "deck.h"
+#include "keys.h"
+#include "deck_page.h"
+#include "store.h"
+#include "upgrade.h"
+extern const char* const AUDISTAT_VER;
+#include "ui_kit.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -24,7 +32,8 @@ static String networks;           // <option> list from a Wi-Fi scan
 static const char PAGE_TOP[] PROGMEM = R"HTML(<!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AUDISTAT</title><style>
-:root{--a:#66c0f4}body[data-mode="1"]{--a:#1ed760}
+:root{--a:#66c0f4}body[data-mode="1"]{--a:#1ed760}body[data-mode="2"]{--a:#a78bfa}
+body[data-mode="2"] .m0,body[data-mode="2"] .m1:not(.sv){display:none}body:not([data-mode="2"]) .m2{display:none}
 body{margin:0;background:#0d1117;color:#c9d1d9;font:16px -apple-system,Segoe UI,Roboto,sans-serif}
 body[data-mode="0"] .m1,body[data-mode="1"] .m0{display:none}
 main{max-width:520px;margin:auto;padding:18px}
@@ -218,11 +227,12 @@ async function shrinkGif(buf,maxBytes,progress){
   progress('Reading the GIF...');
   const g=gifDecode(buf);
   if(!g.frames.length) throw 'no frames';
-  let s=Math.min(1,320/g.w,170/g.h), drop=1;
+  const H=+(document.getElementById('gifh')||{value:170}).value;
+  let s=Math.min(1,320/g.w,H/g.h), drop=1;
   for(let tries=0;tries<8;tries++){
     const tw=Math.max(8,Math.round(g.w*s)), th=Math.max(8,Math.round(g.h*s));
     const frames=[],delays=[];
-    for(let i=0;i<g.frames.length&&frames.length<200;i+=drop){
+    for(let i=0;i<g.frames.length&&frames.length<(maxBytes>1500000?600:200);i+=drop){
       let dl=0; for(let j=i;j<Math.min(i+drop,g.frames.length);j++) dl+=g.frames[j].delay;
       frames.push(scaleFrame(g.frames[i].rgba,g.w,g.h,tw,th)); delays.push(dl);
       if(frames.length%10==0){progress('Shrinking to fit the screen... frame '+frames.length); await new Promise(r=>setTimeout(r,0));}
@@ -245,6 +255,14 @@ document.querySelectorAll('.eye').forEach(b=>b.onclick=()=>{const i=b.previousEl
 if($('netpick')){ if(!$('netpick').options[1]) $('netpick').style.display=$('netpick').previousElementSibling.style.display='none';
   $('netpick').onchange=e=>{if(e.target.value) q('[name=ssid]').value=e.target.value;}; }
 // show only what belongs to the chosen mode
+if($('btforget'))$('btforget').onclick=()=>{if(confirm('Forget every computer paired with the buttons? You will need to pair again.'))fetch('/btforget',{method:'POST'}).then(()=>alert('Done. Pair again from your computer\'s Bluetooth settings.'));};
+if($('updgo'))$('updgo').onclick=()=>{const f=$('updf').files[0],m=$('updmsg');if(!f){m.textContent='Choose the update file first.';return;}
+  const x=new XMLHttpRequest(),d=new FormData();d.append('f',f);
+  x.upload.onprogress=e=>{if(e.lengthComputable)m.textContent='Sending... '+Math.round(e.loaded*100/e.total)+'% (keep this page open)';};
+  x.onload=()=>{m.innerHTML=x.status==200?'<b>Updated!</b> The display is restarting. Reload this page in 20 seconds.':x.responseText;};
+  x.onerror=()=>{m.textContent='The connection dropped. If the screen says Updating, wait for it; otherwise try again.';};
+  x.open('POST','/update');x.send(d);};
+if($('recal'))$('recal').onclick=()=>{if(confirm('The display will restart and ask you to tap 3 dots.'))fetch('/recal',{method:'POST'});};
 function mode(){const m=q('[name=mode]:checked'); document.body.dataset.mode=m?m.value:'0';}
 document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=mode); mode();
 
@@ -273,7 +291,9 @@ function status(){fetch('/status').then(r=>r.json()).then(d=>{
   const box=$('st'); box.style.display='';
   const tech='<p class=hint style="opacity:.75">Now: '+esc(d.stage||'starting')+' ('+d.for+' s) &middot; running '+d.up+' s &middot; memory '+d.mem+'K / '+d.blk+'K</p>';
   let h, t;
-  if(d.mode==1){ t=SP[d.sp]||SP[2]; h='<b class=t>'+t[1]+'</b><p class=hint>'+t[2]+'</p>';
+  if($('btst'))$('btst').innerHTML=!d.bton?'Bluetooth keys are off.':d.btc?'&#9679; Connected to your computer.':'Not paired yet: on your computer open <b>Bluetooth settings &rarr; Add device</b> and pick <b>AUDISTAT Deck</b>.';
+  if(d.mode==2){ t=['good','Working','']; h='<b class=t>Working</b><p class=hint>Buttons only. Free storage: '+d.fsfree+' KB &middot; memory '+d.mem+'K / '+d.blk+'K</p>'; }
+  else if(d.mode==1){ t=SP[d.sp]||SP[2]; h='<b class=t>'+t[1]+'</b><p class=hint>'+t[2]+'</p>';
     if(d.sp==3) h='<b class=t>'+(d.playing?'Playing':'Working')+'</b><p class=hint>'+(d.title?esc(d.title)+' &middot; '+esc(d.artist):'Nothing playing right now.')+'</p>'
       +(d.fresh>=0?'<p class=hint style="opacity:.75">Checked Spotify '+(d.fresh<2?'just now':d.fresh+' s ago')+' (took '+d.pollms+' ms)</p>':'');
     if(d.sp==5&&d.diag) h+='<p class=hint>Check: '+esc(d.diag)+'</p>';
@@ -330,14 +350,16 @@ if($('gifup')){
     if(!f){gm('Choose a GIF first.');return;}
     if(!/\.gif$/i.test(f.name)&&f.type!='image/gif'){gm('That isn\'t a GIF file.');return;}
     let data=await f.arrayBuffer(); const v=new DataView(data), w=v.getUint16(6,true), h=v.getUint16(8,true);
-    if(data.byteLength>680000||w>320||h>170){              // too big for the screen or the storage: shrink it here first
-      try{ data=await shrinkGif(data,680000,gm); }
+    const MAX=+$('gifmax').value, H=+$('gifh').value;
+    if(MAX<20000){gm('The display\'s storage is full. Remove some button pictures, or put in an SD card.');return;}
+    if(data.byteLength>MAX||w>320||h>H){                   // too big for the screen or the storage: shrink it here first
+      try{ data=await shrinkGif(data,MAX,gm); }
       catch(x){ gm(x=='too big'?'That GIF is too long to fit, even shrunk. Try a shorter one.':'That GIF couldn\'t be read. Try another one.'); return; }
     }
     const d=new FormData(); d.append('f',new Blob([data],{type:'image/gif'}),'saver.gif');
     gm('Uploading '+Math.round(data.byteLength/1024)+' KB...');
     fetch('/gif',{method:'POST',body:d}).then(r=>r.text().then(t=>{if(!r.ok)throw t;
-      gm('GIF uploaded! Hold BOOT for 1 second to preview it.'); ss.value='4';}))
+      gm($('gifh').value=='240'?'GIF uploaded! Hold your finger on the screen for 1 second to preview it.':'GIF uploaded! Hold BOOT for 1 second to preview it.'); ss.value='4';}))
     .catch(t=>gm(typeof t=='string'&&t?t:'Upload failed. Try again.'));};
   $('gifdel').onclick=()=>fetch('/gifdel',{method:'POST'}).then(()=>{gm('GIF removed.'); if(ss.value=='4')ss.value='0';});
 }
@@ -381,9 +403,14 @@ if($('gifup')){
 <p>Friends set to <b>Invisible</b> always look offline. Friends whose <b>Game details</b> are private won't show a game. That's Steam's rule, not the display.</p></details>
 </div>
 <details><summary>Can't open this page</summary>
-<p>During setup it's at <b>192.168.4.1</b> while you're joined to <b>AUDISTAT-Setup</b>. After setup, use <b>http://audistat.local</b> or the number the display shows when it starts. Hold the BOOT button for 5 seconds to go back to setup.</p></details>
+<ul><li>After saving or updating, the display restarts. Give it <b>about 30 seconds</b> before reloading.</li>
+<li><b>audistat.local</b> doesn't work on every phone, PC or network. Use the display's <b>number address</b> instead (like <b>http://192.168.1.42</b>). It shows in the pop-up for a few seconds when the display starts, and at the bottom of this page. Bookmark it.</li>
+<li>Turn off any VPN in your browser or on your computer. A VPN hides devices on your home network.</li>
+<li>Your phone or computer has to be on the same Wi-Fi as the display.</li>
+<li>Still nothing after a minute? Unplug the display, plug it back in, and wait 30 seconds.</li>
+<li>During setup it's at <b>192.168.4.1</b> while you're joined to <b>AUDISTAT-Setup</b>. Hold the BOOT button for 5 seconds to go back to setup.</li></ul></details>
 </section>
-<footer>AUDISTAT by DXXTHLY &middot; logs nothing, shares nothing<br><a href=https://github.com/DXXTHLY target=_blank>GitHub</a>&middot;<a href=https://discord.com/invite/dg43fxqKPq target=_blank>Discord</a></footer>
+<footer><span id=addr></span>AUDISTAT <span id=ver></span> by DXXTHLY &middot; logs nothing, shares nothing<br><a href=https://github.com/DXXTHLY target=_blank>GitHub</a>&middot;<a href=https://discord.com/invite/dg43fxqKPq target=_blank>Discord</a></footer>
 </main></body></html>)HTML";
 
 static String esc(const String& s) {
@@ -434,7 +461,7 @@ static const char* const ZONES[][2] = {
   { "UTC0", "UTC" },
 };
 static const char* const THEME_LIST[] = { "Steam blue", "Midnight", "Synthwave", "Ocean", "Ember", "Mono", "My picture" };
-static const char* const SAVER_LIST[] = { "Stars + clock", "Bouncing clock", "Matrix rain", "Floating album art", "My GIF" };
+static const char* const SAVER_LIST[] = { "Stars + clock", "Bouncing clock", "Matrix rain", "Floating album art", "My GIF", "Nothing (screen off)" };
 
 struct Piece {                                    // collects a little HTML, then sends it on
   String b;
@@ -455,7 +482,21 @@ static void send_page(const char* notice = nullptr) {
   h += "<section><h2>What should AUDISTAT show?</h2><div class=modes>";
   h += String("<label><input type=radio name=mode value=0") + (cfg.mode == MODE_STEAM ? " checked" : "") + "><span>Steam Friends<small>who's online and playing</small></span></label>";
   h += String("<label><input type=radio name=mode value=1") + (cfg.mode == MODE_SPOTIFY ? " checked" : "") + "><span>Spotify<small>what you're listening to</small></span></label>";
-  h += "</div></section>";
+  if (has_touch())
+    h += String("<label><input type=radio name=mode value=2") + (cfg.mode == MODE_NONE ? " checked" : "") + "><span>Buttons<small>like a Stream Deck</small></span></label>";
+  h += "</div>";
+  if (has_touch()) h += "<p class=hint>Pick one. This ESP32 doesn't have the memory to run the buttons (Bluetooth) at the same time as Steam or Spotify. "
+                       "With Steam or Spotify, tapping the screen does what the BOOT button does.</p>";
+  h += "</section>";
+  if (has_touch() && !setup_mode) {
+    h += "<section class=m2><h2>Buttons</h2><p class=hint>Tap the screen and your buttons show up. They press keys on your computer over Bluetooth: media keys, shortcuts, F13-F24 for Discord or OBS, or typed text.</p>";
+    h += "<a class=btn href=/deck>Edit your buttons</a>";
+    h += "<p class=hint>Your computer sees it as a Bluetooth keyboard called <b>" KEYS_NAME "</b>.</p>";
+    h += "<label>Go back from the buttons after</label><select name=dback>";
+    for (int t : { 5, 10, 20, 60, 0 }) h += opt(String(t).c_str(), t ? (String(t) + " seconds").c_str() : "Never (tap BOOT to hide)", cfg.deck_back == t);
+    h += "</select><p class=hint>How long your buttons stay up after your last touch, before the screen goes back to Steam, Spotify or the clock. This is separate from the screensaver.</p><p class=hint id=btst></p>";
+    h += "<button type=button class=ghost id=btforget>Forget paired computers</button></section>";
+  }
 
   h += "<section><h2>Wi-Fi</h2><label>Network name</label>" + secret("ssid", nullptr, cfg.ssid, "");
   h += "<p class=hint>Networks nearby:</p><select id=netpick><option value=\"\">choose...</option>" + networks + "</select>";
@@ -487,6 +528,31 @@ static void send_page(const char* notice = nullptr) {
   }
   h += "</section>";
 
+  if (!setup_mode) {
+    h += "<section><h2>Screen</h2><p class=hint>Found: <b>" + String(lcd_name()) + "</b></p><label>Screen type</label><select name=lcd>";
+    h += opt("0", "Find it by itself", cfg.lcd_type == LCD_AUTO);
+    h += opt("1", "1.9\" built-in screen", cfg.lcd_type == LCD_19);
+    h += opt("2", "2.8\" touch screen", cfg.lcd_type == LCD_28);
+    h += "</select>";
+    if (has_touch()) {
+      h += "<label>Colours look wrong?</label><select name=lcdfix>";
+      const char* FIX[] = { "They look right", "Inverted (like a negative)", "Red and blue swapped", "Both" };
+      for (int i = 0; i < 4; i++) h += opt(String(i).c_str(), FIX[i], (cfg.lcd_fix & 3) == i);
+      h += "</select>" + check("lcdmir", "The picture is mirrored (writing backwards)", cfg.lcd_fix & 4);
+      h += "<button type=button class=ghost id=recal>Redo the touch setup</button>";
+      h += store_sd() ? "<p class=hint>SD card: <b>" + String((uint32_t)(media_free() >> 20)) + " MB free</b>. Button pictures and the GIF are kept on it.</p>"
+                      : String("<p class=hint>No SD card. Put one in the screen's slot (FAT32, up to 32 GB) for lots more room for button pictures and GIFs. Restart after putting it in.</p>");
+    }
+    h += "</section>";
+  }
+  if (upd_possible() && !setup_mode) {
+    h += "<section><h2>Update AUDISTAT</h2><p class=hint>No cable or BOOT button needed. Pick the update file "
+         "(<b>AUDISTAT.ino.bin</b> from Arduino's <b>Sketch &rarr; Export Compiled Binary</b>, or from the AUDISTAT website). "
+         "Your settings and buttons stay.</p><input type=file id=updf accept=\".bin\"><button type=button id=updgo>Install update</button>"
+         "<p class=hint id=updmsg></p>";
+    if (has_touch()) h += "<p class=hint>Or copy the file onto the SD card, put the card in and restart, or use the update page on the AUDISTAT website over USB.</p>";
+    h += "</section>";
+  }
   h += "<section><h2>Look</h2><label>Colours</label><select name=theme>";
   for (int i = 0; i < 7; i++) h += opt(String(i).c_str(), THEME_LIST[i], cfg.theme == i);
   h += "</select>";
@@ -504,12 +570,13 @@ static void send_page(const char* notice = nullptr) {
   for (auto& z : ZONES) h += opt(z[0], z[1], cfg.tz == z[0]);
   h += "</select></section>";
 
-  h += "<section class=m1><h2>When nothing is playing</h2><p class=hint>A clock shows when the music stops. After a while, the screensaver takes over.</p>";
+  h += "<section class=\"m1 sv\"><h2>Screensaver</h2><p class=hint>For Spotify and Just buttons (Steam always shows your friends). When nothing is playing a clock shows, then after the time below the screensaver takes over. Tap the screen any time for your buttons.</p>";
   h += "<label>Screensaver after</label><select name=ssafter>";
   for (int m : { 1, 2, 5, 10, 30, 0 }) h += opt(String(m).c_str(), m ? (String(m) + (m == 1 ? " minute" : " minutes")).c_str() : "Never (just the clock)", cfg.ss_after == m);
   h += "</select><label>Screensaver</label><select name=sstype>";
-  for (int i = 0; i < 5; i++) h += opt(String(i).c_str(), SAVER_LIST[i], cfg.ss_type == i);
-  h += "</select><p class=hint>To preview it, hold the BOOT button for 1 second.</p></section>";
+  for (int i = 0; i < 6; i++) h += opt(String(i).c_str(), SAVER_LIST[i], cfg.ss_type == i);
+  h += has_touch() ? "</select><p class=hint>To preview it, hold your finger on the screen for 1 second.</p></section>"
+                   : "</select><p class=hint>To preview it, hold the BOOT button for 1 second.</p></section>";
 
   h += "<section class=m0><h2>Pop-ups</h2>";
   h += check("aon", "A friend comes online", cfg.al_online);
@@ -518,9 +585,18 @@ static void send_page(const char* notice = nullptr) {
   h += check("aoff", "A friend goes offline", cfg.al_offline);
   h += "</section><button>Save</button></form>";
 
-  if (cfg.mode == MODE_SPOTIFY || setup_mode) {
-    h += "<section class=m1 id=gifbox><h2>Screensaver GIF</h2>";
-    h += "<p class=hint>Any GIF, from GIPHY or anywhere. Big ones are shrunk to fit the screen (320 x 170) right here in your browser before they're sent.</p>";
+  if (cfg.mode != MODE_STEAM || setup_mode) {
+    h += "<section class=\"m1 sv\" id=gifbox><h2>Screensaver GIF</h2>";
+    {
+      // what fits: the browser shrinks the GIF to this before sending it
+      size_t room = (size_t)min(media_free(), (uint64_t)GIF_MAX_SD);
+      size_t limit = store_sd() ? min((size_t)GIF_MAX_SD, room) : min((size_t)GIF_MAX_BYTES, room > 40000 ? room - 40000 : 0);
+      if (gif_available()) limit = store_sd() ? GIF_MAX_SD : GIF_MAX_BYTES;   // the old one is replaced, so its space comes back
+      h += "<p class=hint>Any GIF, from GIPHY or anywhere. Big ones are shrunk to fit the screen (320 x " + String(gif_height()) +
+           ") and up to " + String(limit / 1024) + " KB right here in your browser before they're sent." +
+           (store_sd() ? " It's kept on the SD card." : has_touch() ? " Put an SD card in for much longer GIFs." : "") + "</p>";
+      h += "<input type=hidden id=gifmax value=" + String(limit * 97 / 100) + "><input type=hidden id=gifh value=" + String(gif_height()) + ">";
+    }
     h += "<form id=gifup><input type=file id=giff accept=\".gif,image/gif\" style=\"margin:10px 0\"><button class=ghost>Upload GIF</button></form>";
     h += "<button class=ghost id=gifdel type=button>Remove GIF</button><p class=hint id=gifmsg></p></section>";
   }
@@ -533,6 +609,13 @@ static void send_page(const char* notice = nullptr) {
   h += "<form method=post action=/reset onsubmit=\"return confirm('Erase all settings, logins and pictures from this display?')\"><button class=danger>Reset everything</button></form>";
   h.flush();
   server.sendContent_P(PAGE_BOTTOM);
+  String ip = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
+  String tail = String("<script>document.getElementById('ver').textContent='v") + AUDISTAT_VER + "';";
+  if (ip.length()) {
+    tail += "document.getElementById('addr').innerHTML='This display: <a href=\"http://" + ip + "/\">http://" + ip + "</a> (bookmark it)<br>';";
+    if (restart_at) tail += "setTimeout(()=>location.href='http://" + ip + "/',30000);";   // come back by itself after the restart
+  }
+  server.sendContent(tail + "</script>");
   server.sendContent("");
 }
 
@@ -550,6 +633,19 @@ static void on_status() {
   jstr(o, "diag", net_diag);
   jstr(o, "spmsg", sp_login_msg);
   jnum(o, "login", cfg.sp_refresh.length() > 0);
+  jnum(o, "fsfree", (LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024);
+  jnum(o, "fstotal", LittleFS.totalBytes() / 1024);
+  jnum(o, "sd", store_sd());
+  jnum(o, "mfree", (uint32_t)(media_free() / 1024));
+  jnum(o, "mtotal", (uint32_t)(media_total() / 1024));
+  jnum(o, "upd", upd_possible());
+  if (has_touch()) {
+    jnum(o, "bton", keys_on());
+    jnum(o, "btc", keys_connected());
+    char c[8];
+    auto hex = [&](const char* k, uint16_t v) { snprintf(c, sizeof(c), "#%02x%02x%02x", (v >> 11) << 3, ((v >> 5) & 63) << 2, (v & 31) << 3); jstr(o, k, c); };
+    hex("ttop", theme().top); hex("tbot", theme().bottom); hex("tacc", accent());
+  }
   if (running_mode == MODE_SPOTIFY && !setup_mode) {
     jnum(o, "sp", sp_status);
     {
@@ -561,7 +657,7 @@ static void on_status() {
       jnum(o, "pollms", sp_poll_ms);
       sp_unlock();
     }
-  } else {
+  } else if (running_mode == MODE_STEAM || setup_mode) {
     uint32_t now = now_unix();
     jnum(o, "s", steam_status);
     jnum(o, "friends", nfriends);
@@ -584,7 +680,8 @@ static void on_dim() {
 
 static void on_save() {
   bool restart = false;
-  uint8_t mode = server.arg("mode").toInt() == 1 ? MODE_SPOTIFY : MODE_STEAM;
+  int m = server.arg("mode").toInt();
+  uint8_t mode = m == 1 ? MODE_SPOTIFY : m == 2 && has_touch() ? MODE_NONE : MODE_STEAM;
   if (mode != cfg.mode) { cfg.mode = mode; restart = true; }          // the other mode starts fresh
   String ssid = server.arg("ssid"); ssid.trim();
   if (ssid.length() && ssid != cfg.ssid) { cfg.ssid = ssid; cfg.pass = server.arg("pass"); restart = true; }
@@ -611,19 +708,34 @@ static void on_save() {
   cfg.al_offline = server.hasArg("aoff");
   cfg.sp_colors  = server.hasArg("spcol");
   if (server.hasArg("ssafter")) cfg.ss_after = constrain(server.arg("ssafter").toInt(), 0, 60);
-  if (server.hasArg("sstype"))  cfg.ss_type  = constrain(server.arg("sstype").toInt(), 0, 4);
+  if (server.hasArg("sstype"))  cfg.ss_type  = constrain(server.arg("sstype").toInt(), 0, 5);
+  if (server.hasArg("lcd")) {
+    uint8_t t = constrain(server.arg("lcd").toInt(), 0, 2);
+    if (t != cfg.lcd_type) { cfg.lcd_type = t; restart = true; }
+  }
+  if (server.hasArg("lcdfix")) {
+    uint8_t f = constrain(server.arg("lcdfix").toInt(), 0, 3) | (server.hasArg("lcdmir") ? 4 : 0);
+    if (f != cfg.lcd_fix) { cfg.lcd_fix = f; restart = true; }
+  }
+  if (server.hasArg("dback")) {
+    cfg.deck_back = constrain(server.arg("dback").toInt(), 0, 60);
+
+  }
   cfg_save();
   settings_changed = true;
   if (setup_mode || restart) {
     if (!cfg_ready()) {
-      send_page(cfg.mode == MODE_SPOTIFY ? "Saved. Fill in your Wi-Fi and the Spotify Client ID to finish."
+      send_page(cfg.mode == MODE_NONE ? "Saved. Fill in your Wi-Fi to finish."
+                : cfg.mode == MODE_SPOTIFY ? "Saved. Fill in your Wi-Fi and the Spotify Client ID to finish."
                                          : "Saved. Fill in your Wi-Fi, Steam profile and API key to finish.");
       return;
     }
-    send_page(setup_mode && cfg.mode == MODE_SPOTIFY
-              ? "Saved! The display is restarting. Rejoin your normal Wi-Fi, then open http://" HOST_NAME ".local to log in to Spotify."
-              : "Saved! The display is restarting and will connect in a few seconds.");
     restart_at = millis() + 2500;
+    send_page(setup_mode && cfg.mode == MODE_SPOTIFY
+              ? "Saved! The display is restarting. Rejoin your normal Wi-Fi, then open http://" HOST_NAME ".local to log in to Spotify. "
+                "If that doesn't load within a minute, use the number address the display shows when it starts."
+              : "Saved! The display is restarting. This page comes back by itself in about 30 seconds. "
+                "If it doesn't, use the address at the bottom of this page (or the one the display shows when it starts).");
   } else send_page("Saved!");
 }
 
@@ -671,14 +783,14 @@ static void on_gif_upload() {
   if (up.status == UPLOAD_FILE_START) {
     gif_stop();                                  // the old one may be playing
     gif_changed = true;
-    LittleFS.remove(GIF_PATH);
-    size_t free_now = LittleFS.totalBytes() - LittleFS.usedBytes();
-    gif_limit = min((size_t)GIF_MAX_BYTES, free_now > 40000 ? free_now - 40000 : 0);   // leave room for album art
+    media().remove(gif_path());
+    size_t free_now = (size_t)min(media_free(), (uint64_t)GIF_MAX_SD);
+    gif_limit = store_sd() ? min((size_t)GIF_MAX_SD, free_now) : min((size_t)GIF_MAX_BYTES, free_now > 40000 ? free_now - 40000 : 0);   // leave room for album art
     gif_got = 0; gif_too_big = false;
-    upload_file = LittleFS.open(GIF_PATH, "w");
+    upload_file = media().open(gif_path(), "w");
   } else if (up.status == UPLOAD_FILE_WRITE && upload_file && !gif_too_big) {
     gif_got += up.currentSize;
-    if (gif_got > gif_limit) { gif_too_big = true; upload_file.close(); LittleFS.remove(GIF_PATH); }
+    if (gif_got > gif_limit) { gif_too_big = true; upload_file.close(); media().remove(gif_path()); }
     else upload_file.write(up.buf, up.currentSize);
   } else if (up.status == UPLOAD_FILE_END && upload_file) upload_file.close();
 }
@@ -696,17 +808,117 @@ static void on_gif_done() {
 static void on_gif_delete() {
   gif_stop();
   gif_changed = true;
-  LittleFS.remove(GIF_PATH);
+  media().remove(gif_path());
   if (cfg.ss_type == 4) { cfg.ss_type = 0; cfg_save(); }
   server.send(200, "text/plain", "ok");
 }
 
+// ---- updates over Wi-Fi (boards installed with room for a second copy)
+static bool upd_ok;
+static void how_wifi() { upd_set_how("over Wi-Fi"); }
+static void on_update_upload() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) { how_wifi(); upd_ok = upd_begin(0, server.clientContentLength()); }
+  else if (up.status == UPLOAD_FILE_WRITE && upd_ok) upd_ok = upd_write(up.buf, up.currentSize);
+  else if (up.status == UPLOAD_FILE_END && upd_ok) upd_ok = upd_end();
+  else if (up.status == UPLOAD_FILE_ABORTED && upd_ok) { upd_abort(); upd_ok = false; }
+}
+static void on_update_done() {
+  if (!upd_ok) { server.send(400, "text/plain", upd_error()[0] ? upd_error() : "That update didn't work."); return; }
+  server.send(200, "text/plain", "Updated! Restarting...");
+  restart_at = millis() + 800;
+}
+
+// ---- buttons (2.8" touch screen)
+static int arg_page() { return constrain(server.arg("p").toInt(), 0, DECK_PAGES - 1); }
+static int arg_key()  { return constrain(server.arg("k").toInt(), 0, DECK_KEYS - 1); }
+static void on_deck_page() { server.send_P(200, "text/html", DECK_PAGE); }
+static void on_deck_json() {                 // put the pieces back together, one at a time
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  String st = deck_style_json();
+  int brace = st.lastIndexOf('}');
+  server.sendContent(brace > 0 ? st.substring(0, brace) : String("{\"style\":{}"));
+  server.sendContent(",\"keys\":[");
+  for (int p = 0; p < DECK_PAGES; p++) { if (p) server.sendContent(","); server.sendContent(deck_page_json(p)); }
+  server.sendContent("]}");
+  server.sendContent("");
+}
+static void on_icons() {
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  String o = "{\"s\":[";
+  for (int i = 0; i < NICONS; i++) { o += i ? ",\"" : "\""; o += ICON_SHAPES[i]; o += '"'; if (o.length() > 800) { server.sendContent(o); o = ""; } }
+  o += "],\"n\":[";
+  for (int i = 0; i < NICONS; i++) { o += i ? ",\"" : "\""; o += ICON_NAMES[i]; o += '"'; }
+  o += "]}";
+  server.sendContent(o);
+  server.sendContent("");
+}
+static void on_deck_save() {                 // ?part=style or ?part=<page number>
+  String part = server.arg("part");
+  bool ok = part == "style" ? deck_save_style(server.arg("j")) : deck_save_page(part.toInt(), server.arg("j"));
+  if (ok) server.send(200, "text/plain", "ok");
+  else server.send(400, "text/plain", "Those buttons couldn't be saved.");
+}
+static uint8_t pic_bad;                  // 1 storage full, 2 picture arrived damaged
+static void on_keypic_upload() {
+  HTTPUpload& up = server.upload();
+  char path[32]; deck_pic_path(path, arg_page(), arg_key());
+  if (up.status == UPLOAD_FILE_START) {
+    pic_bad = media_free() < KEY_W * KEY_H * 2 + (store_sd() ? 0 : 30000) ? 1 : 0;   // keep room for album art
+    if (!pic_bad) { upload_file = media().open(path, "w"); if (!upload_file) pic_bad = 1; }
+  } else if (up.status == UPLOAD_FILE_WRITE && upload_file) upload_file.write(up.buf, up.currentSize);
+  else if (up.status == UPLOAD_FILE_END && upload_file) {
+    size_t n = upload_file.size();
+    upload_file.close();
+    if (n != KEY_W * KEY_H * 2) { media().remove(path); pic_bad = 2; }
+  }
+}
+static void on_keypic_done() {
+  if (pic_bad == 2) { server.send(400, "text/plain", "The picture arrived damaged. Try again."); return; }
+  if (pic_bad) {
+    char m[160];
+    snprintf(m, sizeof(m), "Not enough storage on the display (%u KB free of %u KB). Remove the GIF or some button pictures, or put in an SD card.",
+             (unsigned)(media_free() / 1024), (unsigned)(media_total() / 1024));
+    server.send(413, "text/plain", m);
+    return;
+  }
+  deck_changed = true;
+  server.send(200, "text/plain", "ok");
+}
+static void on_keypic_get() {
+  char path[32]; deck_pic_path(path, arg_page(), arg_key());
+  File f = media().open(path, "r");
+  if (!f) { server.send(404, "text/plain", "none"); return; }
+  server.streamFile(f, "application/octet-stream");
+  f.close();
+}
+static void on_keypic_delete() {
+  char path[32]; deck_pic_path(path, arg_page(), arg_key());
+  media().remove(path);
+  deck_changed = true;
+  server.send(200, "text/plain", "ok");
+}
+static void on_deck_press() { deck_press(arg_page(), arg_key()); server.send(200, "text/plain", "ok"); }
+static void on_bt_forget() { keys_forget(); server.send(200, "text/plain", "ok"); }
+static void on_recal() {
+  cfg.tc_ok = false;
+  cfg_save_touch();
+  server.send(200, "text/plain", "ok");
+  restart_at = millis() + 800;
+}
+
 static void on_reset() {
   cfg_reset();
+  LittleFS.remove("/deck.json");
+  for (int p = 0; p < DECK_PAGES; p++) { char path[16]; sprintf(path, "/dp%d.json", p); LittleFS.remove(path); }
+  for (int p = 0; p < DECK_PAGES; p++)
+    for (int k = 0; k < DECK_KEYS; k++) { char path[32]; deck_pic_path(path, p, k); media().remove(path); }
   gif_stop();
   LittleFS.remove("/bg.jpg");
   LittleFS.remove("/art.jpg");
-  LittleFS.remove(GIF_PATH);
+  media().remove(gif_path());
   server.send(200, "text/html", "<body style='background:#0d1117;color:#fff;font:18px sans-serif;padding:30px'>Everything erased. Restarting into setup...</body>");
   restart_at = millis() + 1500;
 }
@@ -729,6 +941,19 @@ static void routes() {
   server.on("/splogout", HTTP_POST, on_sp_logout);
   server.on("/status", HTTP_GET, on_status);
   server.on("/reset", HTTP_POST, on_reset);
+  if (upd_possible()) server.on("/update", HTTP_POST, on_update_done, on_update_upload);
+  if (has_touch()) {
+    server.on("/deck", HTTP_GET, on_deck_page);
+    server.on("/deck.json", HTTP_GET, on_deck_json);
+    server.on("/icons", HTTP_GET, on_icons);
+    server.on("/decksave", HTTP_POST, on_deck_save);
+    server.on("/keypic", HTTP_POST, on_keypic_done, on_keypic_upload);
+    server.on("/keypic", HTTP_GET, on_keypic_get);
+    server.on("/keypicdel", HTTP_POST, on_keypic_delete);
+    server.on("/deckpress", HTTP_POST, on_deck_press);
+    server.on("/btforget", HTTP_POST, on_bt_forget);
+    server.on("/recal", HTTP_POST, on_recal);
+  }
   server.onNotFound(on_other);
   server.begin();
 }

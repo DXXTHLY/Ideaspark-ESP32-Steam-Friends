@@ -3,6 +3,7 @@
 // Everything here runs in its own task on core 0. The screen code reads the
 // results under a lock, so it can keep animating while downloads happen.
 #include "steam.h"
+#include "display.h"
 #include "settings.h"
 #include "net.h"
 #include <WiFi.h>
@@ -26,8 +27,8 @@ static SemaphoreHandle_t lock;
 static volatile bool refresh_now;
 static bool first_load = true;
 
-void steam_lock()   { xSemaphoreTake(lock, portMAX_DELAY); }
-void steam_unlock() { xSemaphoreGive(lock); }
+void steam_lock()   { if (lock) xSemaphoreTake(lock, portMAX_DELAY); }   // no lock when Steam isn't running
+void steam_unlock() { if (lock) xSemaphoreGive(lock); }
 void steam_refresh_now() { refresh_now = true; }
 
 uint32_t now_unix() { time_t t = time(nullptr); return t > 1700000000 ? (uint32_t)t : 0; }
@@ -338,6 +339,12 @@ static void relink_slots() {
 }
 
 static uint32_t shown_at[MAX_FRIENDS];   // when the screen last wanted each friend's picture
+static uint32_t soon_at[MAX_FRIENDS];    // ...and when it said it'll want it on the next page
+void avatar_soon(const Friend& f) {
+  size_t i = &f - friends;
+  if (i < MAX_FRIENDS) soon_at[i] = millis();
+  if (f.slot >= 0 && f.slot < nslots) slot_used[f.slot] = millis();   // keep it, it's about to be shown
+}
 const uint16_t* avatar_of(const Friend& f) {
   size_t i = &f - friends;
   if (i < MAX_FRIENDS) shown_at[i] = millis();
@@ -376,11 +383,12 @@ static void load_avatars() {
     // pictures the screen is asking for right now first, then others while there are empty places
     bool spare = false;
     for (int s2 = 0; s2 < nslots && !spare; s2++) spare = slot_owner[s2] < 0;
-    for (int pass = 0; pass < 2 && want < 0; pass++)
+    for (int pass = 0; pass < 3 && want < 0; pass++)
       for (uint16_t k = 0; k < norder + nrecent && want < 0; k++) {
         uint16_t i = k < norder ? order[k] : recent[k - norder];
-        bool on_screen = millis() - shown_at[i] < 1500;
-        if (friends[i].slot < 0 && friends[i].avhash[0] && friends[i].avfail < 3 && (pass ? spare : on_screen)) want = i;
+        bool on_screen = millis() - shown_at[i] < 1500, next_page = millis() - soon_at[i] < 1500;
+        bool ask = pass == 0 ? on_screen : pass == 1 ? next_page : spare;
+        if (friends[i].slot < 0 && friends[i].avhash[0] && friends[i].avfail < 3 && ask) want = i;
       }
     char hash[41];
     if (want >= 0) strcpy(hash, friends[want].avhash);
@@ -446,7 +454,9 @@ void steam_start() {
   friends = (Friend*)calloc(1, sizeof(Friend));      // grows to fit once the friend list arrives
   // Room for 8 profile pictures (two pages) is set aside right at the start, before memory gets
   // broken up, so pictures always have a place. More are added later if there's memory to spare.
-  for (int i = 0; i < 8; i++) {
+  // With the buttons' Bluetooth running there's less memory to go round, so keep one page's worth.
+  int keep = has_touch() ? 14 : 8;                            // two pages' worth (6 a page on the 2.8" screen)
+  for (int i = 0; i < keep; i++) {
     uint16_t* p = (uint16_t*)malloc(AV_SIZE * AV_SIZE * 2);
     if (!p) break;
     slots[nslots] = p; slot_owner[nslots] = -1; slot_used[nslots] = 0; nslots++;

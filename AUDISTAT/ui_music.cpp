@@ -20,8 +20,8 @@ static uint32_t frame_ms, last_frame;      // time since the previous frame, for
 static uint32_t gif_next;                  // when the next GIF frame is due
 static bool     gif_running;
 
-enum Saver { SV_STARS, SV_BOUNCE, SV_MATRIX, SV_ALBUM, SV_GIF };
-static uint8_t saver() { uint8_t t = cfg.ss_type; return t == SV_GIF && !gif_available() ? (uint8_t)SV_STARS : t; }
+enum Saver { SV_STARS, SV_BOUNCE, SV_MATRIX, SV_ALBUM, SV_GIF, SV_OFF };
+static uint8_t saver() { uint8_t t = cfg.ss_type; return t == SV_GIF && !gif_available() ? (uint8_t)SV_OFF : t; }   // no GIF set: nothing
 
 // ---------------------------------------------------------------- clock helpers
 static int huge_top() {                   // where the digits really start inside the big font's line
@@ -136,6 +136,7 @@ static void scene_clock() {
     album(x, 119, 22, 5);
     text_marquee(x + 30, 123, 240, line, F_SMALL, FAINT, millis() - track_t0);
   }
+  if (running_mode == MODE_NONE) return;                     // buttons only: no music stats
   char s[64];
   if (today_tracks) snprintf(s, sizeof(s), "Today: %u song%s  \xC2\xB7  %u min listened", today_tracks, today_tracks == 1 ? "" : "s", (unsigned)(today_ms / 60000));
   else strcpy(s, "Nothing playing");
@@ -250,6 +251,7 @@ static void saver_album() {
 
 static void scene_saver() {
   switch (saver()) {
+    case SV_OFF:    fill(0, 0, SCR_W, SCR_H, 0); break;           // nothing (the backlight goes off too)
     case SV_BOUNCE: saver_bounce(); break;
     case SV_MATRIX: saver_matrix(); break;
     case SV_ALBUM:  saver_album();  break;
@@ -309,6 +311,9 @@ void music_scene() {
 }
 
 void music_ui_begin() {}
+bool music_screen_off() { return screen == SC_SAVER && saver() == SV_OFF; }
+bool music_saver_showing() { return screen == SC_SAVER; }
+void music_ui_hide() { if (gif_running) { gif_stop(); gif_running = false; } }
 
 bool music_ui_step(int b) {
   uint32_t now = millis();
@@ -316,10 +321,9 @@ bool music_ui_step(int b) {
   frame_ms = last_frame ? now - last_frame : 0;
   last_frame = now;
 
-  sp_lock();
-  cur = np;
-  uint8_t s = sp_status;
-  sp_unlock();
+  uint8_t s = SP_OK;
+  if (running_mode == MODE_NONE) memset(&cur, 0, sizeof(cur));      // buttons only: always "nothing playing"
+  else { sp_lock(); cur = np; s = sp_status; sp_unlock(); }
   if (strcmp(cur.id, last_id)) { strcpy(last_id, cur.id); track_t0 = now; peek_until = 0; saver_now = false; }
   if (cur.playing) idle_since = 0; else if (!idle_since) idle_since = now;
 
@@ -335,6 +339,7 @@ bool music_ui_step(int b) {
   // the button: tap shows the last song for a while (or ends a preview), hold previews the screensaver
   if (b == B_SHORT) {
     if (saver_now) saver_now = false;
+    else if (next == SC_SAVER && !cur.active) { idle_since = now; next = SC_CLOCK; }   // wake up to the clock
     else if (next != SC_PLAYING && cur.active) { peek_until = now + 15000; next = SC_PLAYING; }
     else if (next == SC_PLAYING) { peek_until = 0; if (!cur.playing) idle_since = now - 20000; }
   } else if (b == B_LONG && next != SC_STATUS) {

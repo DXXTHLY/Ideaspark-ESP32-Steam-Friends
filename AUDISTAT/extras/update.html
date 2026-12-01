@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Update AUDISTAT over USB</title>
+<style>
+  body { margin: 0; background: #0d1117; color: #c9d1d9; font: 17px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 620px; margin: auto; padding: 28px 20px; }
+  h1 { color: #fff; letter-spacing: .06em; margin: 0 0 2px; } h1 span { color: #a78bfa; }
+  .sub { color: #8b949e; margin: 0 0 22px; }
+  .card { background: #161b22; border: 1px solid #21262d; border-radius: 12px; padding: 16px 18px; margin: 0 0 16px; }
+  h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #a78bfa; margin: 0 0 10px; }
+  button { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #a78bfa; color: #0d1117; font-size: 17px; font-weight: 600; cursor: pointer; margin: 8px 0; }
+  button:disabled { opacity: .45; cursor: default; }
+  .bar { height: 12px; background: #30363d; border-radius: 6px; overflow: hidden; margin: 10px 0 4px; }
+  .bar i { display: block; height: 100%; width: 0; background: #a4d007; transition: width .2s; }
+  .msg { min-height: 24px; } .ok { color: #a4d007; } .bad { color: #ff7b72; }
+  ol { padding-left: 20px; margin: 0; } li { margin: 4px 0; }
+  small { color: #8b949e; }
+</style></head><body><main>
+<h1>AUDI<span>STAT</span></h1>
+<p class="sub">Update over USB, no BOOT button needed &middot; by DXXTHLY</p>
+
+<div class="card">
+  <h2>How it works</h2>
+  <ol>
+    <li>Plug the display into this computer with a USB cable. Leave it running.</li>
+    <li>Choose the update file (<b>AUDISTAT.ino.bin</b>, from Arduino's <b>Sketch &rarr; Export Compiled Binary</b>).</li>
+    <li>Press <b>Connect</b> and pick the display from the list.</li>
+  </ol>
+  <p><small>Works in Chrome or Edge on a computer. Close Arduino's Serial Monitor first, since only one program can use the cable at a time.
+  Your settings and buttons are kept.</small></p>
+</div>
+
+<div class="card">
+  <h2>Update</h2>
+  <input type="file" id="file" accept=".bin">
+  <button id="go">Connect and update</button>
+  <div class="bar"><i id="bar"></i></div>
+  <p class="msg" id="msg"></p>
+</div>
+<p style="text-align:center"><small>AUDISTAT by DXXTHLY &middot; <a style="color:#a78bfa" href="https://github.com/DXXTHLY">GitHub</a> &middot;
+<a style="color:#a78bfa" href="https://discord.com/invite/dg43fxqKPq">Discord</a></small></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = (t, cls) => { $('msg').innerHTML = t; $('msg').className = 'msg ' + (cls || ''); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+if (!('serial' in navigator)) { $('go').disabled = true; say('This browser can\'t use USB. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer.', 'bad'); }
+
+let heard = '', used = 0, reader = null;   // everything the display has said, and how far we've read
+async function listen(port) {
+  reader = port.readable.getReader(); const dec = new TextDecoder();
+  try { for (;;) { const { value, done } = await reader.read(); if (done) break; heard += dec.decode(value); } }
+  catch (e) {} finally { reader.releaseLock(); }
+}
+// waits for an answer from the display (they all start with @)
+async function answer(want, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    for (const w of [want, '@ERR']) {
+      const i = heard.indexOf(w, used);
+      if (i >= 0) {
+        const nl = heard.indexOf('\n', i);
+        if (nl < 0) break;                       // wait for the whole line
+        used = nl + 1;
+        const line = heard.slice(i, nl).trim();
+        if (w === '@ERR') throw new Error(line.slice(5));
+        return line;
+      }
+    }
+    await sleep(5);
+  }
+  return null;
+}
+
+$('go').onclick = async () => {
+  const file = $('file').files[0];
+  if (!file) { say('Choose the update file first.', 'bad'); return; }
+  const data = new Uint8Array(await file.arrayBuffer());
+  if (data[0] !== 0xE9 || data.length < 100000) { say('That doesn\'t look like an AUDISTAT update file. Use <b>AUDISTAT.ino.bin</b>.', 'bad'); return; }
+  let port;
+  try { port = await navigator.serial.requestPort(); } catch (e) { return; }
+  $('go').disabled = true;
+  heard = ''; used = 0;
+  try {
+    await port.open({ baudRate: 115200 });
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    listen(port);
+    const w = port.writable.getWriter(), enc = new TextEncoder();
+    say('Saying hello to the display...');
+    let hello = null;
+    for (let i = 0; i < 25 && !hello; i++) {     // it may have just restarted: keep asking for a while
+      await w.write(enc.encode('\nAUDISTAT?\n'));
+      hello = await answer('@AUDISTAT', 700);
+    }
+    if (!hello) throw new Error('The display didn\'t answer. Make sure it\'s running (not stuck on the setup screen) and the Serial Monitor is closed, then try again.');
+    const [, ver, can] = hello.split(' ');
+    if (can !== '1') throw new Error('This display (version ' + ver + ') was installed without room to update itself. It needs one install over USB with the BOOT button, using the "touch screen" option. After that, updates never need BOOT again.');
+    say('Found AUDISTAT ' + ver + '. Starting...');
+    await w.write(enc.encode('UPDATE ' + data.length + '\n'));
+    await answer('@READY', 15000) || (() => { throw new Error('The display didn\'t get ready.'); })();
+    const t0 = Date.now();
+    for (let at = 0; at < data.length; at += 1024) {
+      await w.write(data.subarray(at, Math.min(at + 1024, data.length)));
+      if (!await answer('@K', 8000)) throw new Error('The display stopped answering partway. It\'s still running the old version, so just try again.');
+      const pct = Math.round((at + 1024) * 100 / data.length);
+      $('bar').style.width = Math.min(100, pct) + '%';
+      const left = Math.round((Date.now() - t0) / (at + 1024) * (data.length - at - 1024) / 1000);
+      say('Sending... ' + Math.min(100, pct) + '% &middot; about ' + Math.max(0, left) + ' s left. Don\'t unplug.');
+    }
+    if (!await answer('@DONE', 20000)) throw new Error('The display didn\'t confirm the update.');
+    say('<b>Updated!</b> The display is restarting with the new version.', 'ok');
+    w.releaseLock();
+  } catch (e) {
+    say(e.message || 'Something went wrong. Try again.', 'bad');
+  }
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  await sleep(50);
+  try { await port.close(); } catch (e) {}
+  $('go').disabled = false;
+};
+</script></body></html>
