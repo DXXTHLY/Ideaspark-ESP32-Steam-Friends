@@ -18,6 +18,15 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
   <img src="images/Screenshot%202026-11-29%20173940.png" width="32%" alt="AUDISTAT showing recently online friends">
 </p>
 
+**Actual Photos (2.8" touch screen build):**
+
+<p align="center">
+  <img src="images/touch-clock.jpg" width="24%" alt="2.8 inch AUDISTAT showing the clock">
+  <img src="images/touch-buttons-1.jpg" width="24%" alt="2.8 inch AUDISTAT buttons, music and Discord page">
+  <img src="images/touch-buttons-2.jpg" width="24%" alt="2.8 inch AUDISTAT buttons, streaming page">
+  <img src="images/touch-buttons-3.jpg" width="24%" alt="2.8 inch AUDISTAT buttons, websites page">
+</p>
+
 
 **Want one ready to go?**
 - [Buy a finished display on Etsy](https://www.etsy.com/listing/4455215621) [CURRENTLY DOWN]
@@ -132,6 +141,10 @@ You don't need TFT_eSPI anymore, and there's no `User_Setup.h` to edit. The scre
 ### Wiring
 
 ![2.8" touch screen wiring](images/wiring-28.png)
+
+<img src="images/touch-wiring.jpg" width="320" alt="My 2.8 inch build wired up, before it went in the case">
+
+*Mine, wired up and working before it went in the case.*
 
 | Screen pin | ESP32 pin |
 |---|---|
