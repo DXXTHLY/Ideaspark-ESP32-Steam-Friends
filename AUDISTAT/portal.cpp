@@ -10,6 +10,8 @@
 #include "deck.h"
 #include "keys.h"
 #include "deck_page.h"
+#include "gameserver.h"
+#include "edition.h"
 #include "store.h"
 #include "upgrade.h"
 extern const char* const AUDISTAT_VER;
@@ -34,6 +36,7 @@ static const char PAGE_TOP[] PROGMEM = R"HTML(<!doctype html><html><head>
 <title>AUDISTAT</title><style>
 :root{--a:#66c0f4}body[data-mode="1"]{--a:#1ed760}body[data-mode="2"]{--a:#a78bfa}
 body[data-mode="2"] .m0,body[data-mode="2"] .m1:not(.sv){display:none}body:not([data-mode="2"]) .m2{display:none}
+body[data-mode="3"]{--a:#ff7ab6}body[data-mode="3"] .m0,body[data-mode="3"] .m1{display:none}body:not([data-mode="3"]) .m3{display:none}
 body{margin:0;background:#0d1117;color:#c9d1d9;font:16px -apple-system,Segoe UI,Roboto,sans-serif}
 body[data-mode="0"] .m1,body[data-mode="1"] .m0{display:none}
 main{max-width:520px;margin:auto;padding:18px}
@@ -42,7 +45,8 @@ h1{color:#fff;font-size:26px;letter-spacing:.06em;margin:8px 0 2px}h1 span{color
 section{background:#161b22;border:1px solid #21262d;border-radius:12px;padding:14px 16px;margin:0 0 14px}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--a);margin:0 0 10px}
 label{display:block;margin:10px 0 4px;font-size:14px;color:#adbac7}
-input[type=text],input[type=password],select{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#fff;font-size:16px}
+input[type=text],input[type=password],select,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#fff;font-size:16px}
+textarea{font-family:inherit;line-height:1.5;resize:vertical}
 input[type=range]{width:100%;accent-color:var(--a)}
 .row{display:flex;gap:10px}.row>div{flex:1}
 .check{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:15px}
@@ -68,7 +72,7 @@ footer{text-align:center;margin:20px 0 6px;font-size:14px;color:#8b949e}footer a
 </style></head><body><main>
 <h1>AUDI<span>STAT</span></h1><p class="sub">Display settings &middot; by DXXTHLY</p>
 <section class=priv><b>&#128274; Private by design.</b> AUDISTAT logs nothing and has no accounts, tracking or analytics.
-Your Wi-Fi password, Steam key and Spotify login are saved only on this display, and it only ever talks to Steam or Spotify directly.
+Your Wi-Fi password, keys and logins are saved only on this display, and it only ever talks to the services you pick here, directly.
 <b>Reset everything</b> at the bottom of this page wipes it all.
 <br><br>&#128065; Personal details on this page are <b>blurred</b>, so it's safe to show on stream or in a video. Tap the eye next to a box to see it.</section>
 <section id=st style="display:none"><h2>Display status</h2><div id=stx></div></section>
@@ -265,6 +269,8 @@ if($('updgo'))$('updgo').onclick=()=>{const f=$('updf').files[0],m=$('updmsg');i
 if($('recal'))$('recal').onclick=()=>{if(confirm('The display will restart and ask you to tap 3 dots.'))fetch('/recal',{method:'POST'});};
 function mode(){const m=q('[name=mode]:checked'); document.body.dataset.mode=m?m.value:'0';}
 document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=mode); mode();
+const sp=document.getElementById('srvpick');
+if(sp)sp.onchange=()=>document.querySelectorAll('.srvh').forEach(e=>e.style.display=e.dataset.s==sp.value?'':'none');
 
 // live status, with what to do about it
 const ST=[
@@ -292,7 +298,12 @@ function status(){fetch('/status').then(r=>r.json()).then(d=>{
   const tech='<p class=hint style="opacity:.75">Now: '+esc(d.stage||'starting')+' ('+d.for+' s) &middot; running '+d.up+' s &middot; memory '+d.mem+'K / '+d.blk+'K</p>';
   let h, t;
   if($('btst'))$('btst').innerHTML=!d.bton?'Bluetooth keys are off.':d.btc?'&#9679; Connected to your computer.':'Not paired yet: on your computer open <b>Bluetooth settings &rarr; Add device</b> and pick <b>AUDISTAT Deck</b>.';
-  if(d.mode==2){ t=['good','Working','']; h='<b class=t>Working</b><p class=hint>Buttons only. Free storage: '+d.fsfree+' KB &middot; memory '+d.mem+'K / '+d.blk+'K</p>'; }
+  if(d.mode==3){ const V=[['','Loading players...','Fetching stats for everyone you follow.'],['good','Working',''],['bad','No Wi-Fi','Check the Wi-Fi name and password.'],
+      ['bad','Add your API key','Paste the server\'s API key in Server stats below and press Save.'],['bad','That API key didn\'t work','Make a new one in the game and paste it again.'],
+      ['bad','No players yet','Add some players to follow below.'],['bad','Can\'t reach the server','Retrying by itself. '+(d.diag?'Check: '+esc(d.diag):'')],
+      ['warn','Waiting for the hourly limit','The key used all its lookups for this hour. It carries on by itself in a few minutes.']];
+    t=V[d.vs]||V[0]; h='<b class=t>'+t[1]+'</b><p class=hint>'+t[2]+(d.vs==1?d.nl+' of '+d.np+' players loaded, '+d.non+' online, '+d.nh+' heads':'')+'</p>'+(d.stage?'<p class=hint>Now: '+esc(d.stage)+'</p>':''); }
+  else if(d.mode==2){ t=['good','Working','']; h='<b class=t>Working</b><p class=hint>Buttons only. Free storage: '+d.fsfree+' KB &middot; memory '+d.mem+'K / '+d.blk+'K</p>'; }
   else if(d.mode==1){ t=SP[d.sp]||SP[2]; h='<b class=t>'+t[1]+'</b><p class=hint>'+t[2]+'</p>';
     if(d.sp==3) h='<b class=t>'+(d.playing?'Playing':'Working')+'</b><p class=hint>'+(d.title?esc(d.title)+' &middot; '+esc(d.artist):'Nothing playing right now.')+'</p>'
       +(d.fresh>=0?'<p class=hint style="opacity:.75">Checked Spotify '+(d.fresh<2?'just now':d.fresh+' s ago')+' (took '+d.pollms+' ms)</p>':'');
@@ -484,6 +495,9 @@ static void send_page(const char* notice = nullptr) {
   h += String("<label><input type=radio name=mode value=1") + (cfg.mode == MODE_SPOTIFY ? " checked" : "") + "><span>Spotify<small>what you're listening to</small></span></label>";
   if (has_touch())
     h += String("<label><input type=radio name=mode value=2") + (cfg.mode == MODE_NONE ? " checked" : "") + "><span>Buttons<small>like a Stream Deck</small></span></label>";
+#if AUDISTAT_SERVER_EDITION
+  h += String("<label><input type=radio name=mode value=3") + (cfg.mode == MODE_SERVER ? " checked" : "") + "><span>Server stats<small>players you follow</small></span></label>";
+#endif
   h += "</div>";
   if (has_touch()) h += "<p class=hint>Pick one. This ESP32 doesn't have the memory to run the buttons (Bluetooth) at the same time as Steam or Spotify. "
                        "With Steam or Spotify, tapping the screen does what the BOOT button does.</p>";
@@ -509,6 +523,36 @@ static void send_page(const char* notice = nullptr) {
   h += String("<label>Steam Web API key</label>") + secret("key", nullptr, "", cfg.key.length() ? "saved - leave empty to keep" : "32 letters and numbers", true);
   h += "<p class=hint>Get one free at <a href=https://steamcommunity.com/dev/apikey target=_blank>steamcommunity.com/dev/apikey</a> (any domain name works, e.g. localhost).</p></section>";
 
+#if AUDISTAT_SERVER_EDITION
+  h += "<section class=m3><h2>Server stats</h2><label>Server</label><select name=srv id=srvpick>";
+  for (int i = 0; i < NSERVERS; i++) h += opt(String(i).c_str(), SERVERS[i].label, cfg.srv == i);
+  h += "</select><label>API key</label>" + secret("srvkey", nullptr, "", cfg.srv_key.length() ? "saved - leave empty to keep" : "paste it here", true);
+  for (int i = 0; i < NSERVERS; i++)              // how to get a key, for each choice (the list above picks which one shows)
+    h += String("<p class=\"hint srvh\" data-s=") + i + (cfg.srv == i ? "" : " style=display:none") + ">" + SERVERS[i].key_help + " It stays on this display.</p>";
+  h += "<div class=srvh data-s=0" + String(cfg.srv == 0 ? "" : " style=display:none") + "><label>Your DonutStats plan</label><select name=srvrate>";
+  for (int r : { 60, 1000, 10000 }) h += opt(String(r).c_str(), r == 60 ? "Free (60 lookups an hour)" : r == 1000 ? "Basic (1,000 an hour)" : "Pro (10,000 an hour)", cfg.srv_rate == r);
+  h += "</select><p class=hint>Each player is one lookup. AUDISTAT spreads them out so you never go over";
+  if (cfg.srv == 0 && running_mode == MODE_SERVER && nsplayers) {
+    uint32_t m = (srv_cycle_secs() + 30) / 60;
+    h += String(": right now each of your ") + nsplayers + " players updates about every " + (m <= 1 ? String("minute") : String(m) + " minutes");
+  }
+  h += ".</p></div>";
+  h += "<label>Players to follow (up to 16)</label><textarea name=srvpl rows=8 spellcheck=false autocapitalize=off placeholder=\"one per line: Nickname username\">" + esc(cfg.srv_players) + "</textarea>";
+  h += "<p class=hint>One per line. Their Minecraft username, or a name to show and then the username, like <b>DXXTHLY contactx</b>.</p>";
+  h += "<label>Seconds per player</label><select name=srvsecs>";
+  for (int t : { 5, 8, 12, 20, 30 }) h += opt(String(t).c_str(), (String(t) + " seconds").c_str(), cfg.srv_secs == t);
+  h += "</select><label>Leaderboard ranks by</label><select name=srvrank>";
+  const uint8_t RANKS[] = { ST_MONEY, ST_SHARDS, ST_KILLS, ST_COUNT, ST_PLAYTIME, ST_MOBS, ST_BROKEN, ST_PLACED };
+  for (uint8_t r : RANKS)
+    if (r == ST_COUNT ? (srv_def().stats & 1 << ST_KILLS) && (srv_def().stats & 1 << ST_DEATHS) : srv_def().stats & 1 << r)
+      h += opt(String(r).c_str(), r == ST_COUNT ? "K/D" : stat_label(r), cfg.srv_rank == r);
+  h += "</select>";
+  h += check("srvakill", "Pop-up when someone gets kills", cfg.srv_al_kill);
+  h += check("srvaon", "Pop-up when someone comes online", cfg.srv_al_on);
+  h += check("srvaoff", "Pop-up when someone goes offline", cfg.srv_al_off);
+  h += "<p class=hint>Online and offline pop-ups only work with a key from <b>/api</b> in the game. DonutStats doesn't say who's online.</p>";
+  h += "<p class=hint>Fan-made. Not affiliated with or endorsed by any server.</p></section>";
+#endif
   h += "<section class=m1><h2>Spotify</h2><p class=hint>One-time setup, about 3 minutes. Spotify only allows this with <b>Spotify Premium</b>.</p><ol class=steps>";
   h += "<li>Open <a href=https://developer.spotify.com/dashboard target=_blank>developer.spotify.com/dashboard</a>, log in and press <b>Create app</b>.</li>";
   h += "<li>Name and description: anything (like <i>AUDISTAT</i>). Under <b>Redirect URIs</b> add exactly <code>" SP_REDIRECT "</code> and press <b>Add</b>.</li>";
@@ -657,6 +701,11 @@ static void on_status() {
       jnum(o, "pollms", sp_poll_ms);
       sp_unlock();
     }
+  } else if (running_mode == MODE_SERVER) {
+    jnum(o, "vs", srv_status);
+    int loaded = 0, on = 0, heads = 0;
+    for (int i = 0; i < nsplayers; i++) { loaded += splayers[i].have; on += splayers[i].online; heads += splayers[i].head_ok; }
+    jnum(o, "np", nsplayers); jnum(o, "nl", loaded); jnum(o, "non", on); jnum(o, "nh", heads);
   } else if (running_mode == MODE_STEAM || setup_mode) {
     uint32_t now = now_unix();
     jnum(o, "s", steam_status);
@@ -681,7 +730,7 @@ static void on_dim() {
 static void on_save() {
   bool restart = false;
   int m = server.arg("mode").toInt();
-  uint8_t mode = m == 1 ? MODE_SPOTIFY : m == 2 && has_touch() ? MODE_NONE : MODE_STEAM;
+  uint8_t mode = m == 1 ? MODE_SPOTIFY : m == 2 && has_touch() ? MODE_NONE : m == 3 && AUDISTAT_SERVER_EDITION ? MODE_SERVER : MODE_STEAM;
   if (mode != cfg.mode) { cfg.mode = mode; restart = true; }          // the other mode starts fresh
   String ssid = server.arg("ssid"); ssid.trim();
   if (ssid.length() && ssid != cfg.ssid) { cfg.ssid = ssid; cfg.pass = server.arg("pass"); restart = true; }
@@ -708,6 +757,19 @@ static void on_save() {
   cfg.al_offline = server.hasArg("aoff");
   cfg.sp_colors  = server.hasArg("spcol");
   if (server.hasArg("ssafter")) cfg.ss_after = constrain(server.arg("ssafter").toInt(), 0, 60);
+#if AUDISTAT_SERVER_EDITION
+  if (server.hasArg("srvpl")) {
+    String pl = server.arg("srvpl"); pl.trim();
+    String key = server.arg("srvkey"); key.trim();
+    uint8_t sv = constrain(server.arg("srv").toInt(), 0, NSERVERS - 1);
+    if (key.length() && key != cfg.srv_key) { cfg.srv_key = key; restart = true; }
+    if (pl != cfg.srv_players || sv != cfg.srv) { cfg.srv_players = pl.length() ? pl : String(SRV_DEFAULT_PLAYERS); cfg.srv = sv; restart = true; }
+    cfg.srv_secs = constrain(server.arg("srvsecs").toInt(), 3, 60);
+    cfg.srv_rank = constrain(server.arg("srvrank").toInt(), 0, (int)ST_COUNT);
+    if (server.hasArg("srvrate")) { uint16_t r = constrain(server.arg("srvrate").toInt(), 10, 10000); if (r != cfg.srv_rate) { cfg.srv_rate = r; restart = true; } }
+    cfg.srv_al_on = server.hasArg("srvaon"); cfg.srv_al_off = server.hasArg("srvaoff"); cfg.srv_al_kill = server.hasArg("srvakill");
+  }
+#endif
   if (server.hasArg("sstype"))  cfg.ss_type  = constrain(server.arg("sstype").toInt(), 0, 5);
   if (server.hasArg("lcd")) {
     uint8_t t = constrain(server.arg("lcd").toInt(), 0, 2);
@@ -832,7 +894,10 @@ static void on_update_done() {
 // ---- buttons (2.8" touch screen)
 static int arg_page() { return constrain(server.arg("p").toInt(), 0, DECK_PAGES - 1); }
 static int arg_key()  { return constrain(server.arg("k").toInt(), 0, DECK_KEYS - 1); }
-static void on_deck_page() { server.send_P(200, "text/html", DECK_PAGE); }
+static void on_deck_page() {                  // stored gzipped (see extras/pack_deck_page.py); the browser unpacks it
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, "text/html", (const char*)DECK_PAGE_GZ, sizeof(DECK_PAGE_GZ));
+}
 static void on_deck_json() {                 // put the pieces back together, one at a time
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");

@@ -1,5 +1,5 @@
 /*
- *  AUDISTAT  v1.4.3  -  by DXXTHLY
+ *  AUDISTAT  v1.5.0  -  by DXXTHLY
  *  ------------------------------
  *  A little desk screen. Works on two kinds of hardware, and finds out which on its own:
  *
@@ -52,7 +52,7 @@
 #include "display.h"
 #include "settings.h"
 #include "net.h"
-#define AUDISTAT_VERSION "1.4.3"
+#define AUDISTAT_VERSION "1.5.0"
 extern const char* const AUDISTAT_VER = AUDISTAT_VERSION;
 #include "store.h"
 #include "upgrade.h"
@@ -62,6 +62,8 @@ extern const char* const AUDISTAT_VER = AUDISTAT_VERSION;
 #include "portal.h"
 #include "ui.h"
 #include "deck.h"
+#include "gameserver.h"
+#include "edition.h"
 #include "keys.h"
 
 static void memory_note(const char* when) {
@@ -72,7 +74,7 @@ void setup() {
   Serial.setRxBufferSize(4096);       // room for updates arriving over USB
   Serial.begin(115200);
   delay(400);
-  Serial.println("\n[start] AUDISTAT " AUDISTAT_VERSION);
+  Serial.printf("\n[start] AUDISTAT %s%s\n", AUDISTAT_VERSION, AUDISTAT_SERVER_EDITION ? " Server Edition" : "");
   cfg_load();
   Serial.println("[start] settings loaded");
   lcd_begin();
@@ -108,8 +110,10 @@ void setup() {
   // only the chosen mode runs, so it has all the memory to itself
   running_mode = cfg.mode;
   if (running_mode == MODE_NONE && !has_touch()) running_mode = MODE_SPOTIFY;   // buttons need the touch screen
+  if (running_mode == MODE_SERVER && !AUDISTAT_SERVER_EDITION) running_mode = MODE_STEAM;   // only in the Server Edition
   if (running_mode == MODE_SPOTIFY) spotify_start();
   else if (running_mode == MODE_STEAM) steam_start();
+  else if (running_mode == MODE_SERVER) server_start();
 
   WiFi.persistent(false);                        // Wi-Fi details live in our own settings
   WiFi.mode(WIFI_STA);

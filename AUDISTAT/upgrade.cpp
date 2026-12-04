@@ -3,6 +3,7 @@
 #include "store.h"
 #include "display.h"
 #include "ui_kit.h"
+#include "edition.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <SD.h>
@@ -84,7 +85,7 @@ void upd_from_sd() {
 }
 
 // ---------------------------------------------------------------- USB
-// The AUDISTAT website sends:  "AUDISTAT?"           we answer "@AUDISTAT <version> <0/1>"
+// The AUDISTAT website sends:  "AUDISTAT?"           we answer "@AUDISTAT <version> <0/1> <main/server>"
 //                              "UPDATE <bytes>"      we answer "@READY" or "@ERR ..."
 //                              then 1024-byte blocks, each answered "@K" (the last one may be shorter)
 // and at the end we answer "@DONE" and restart. Answers start with @ so log lines can't be mistaken for them.
@@ -122,7 +123,7 @@ void upd_serial_loop() {
     if (c == '\r') continue;
     if (c != '\n') { if (llen < sizeof(line) - 1) line[llen++] = c; continue; }
     line[llen] = 0; llen = 0;
-    if (!strcmp(line, "AUDISTAT?")) Serial.printf("\n@AUDISTAT %s %d\n", AUDISTAT_VER, upd_possible() ? 1 : 0);
+    if (!strcmp(line, "AUDISTAT?")) Serial.printf("\n@AUDISTAT %s %d %s\n", AUDISTAT_VER, upd_possible() ? 1 : 0, AUDISTAT_SERVER_EDITION ? "server" : "main");
     else if (!strncmp(line, "UPDATE ", 7)) receive(strtoul(line + 7, nullptr, 10));
   }
 }

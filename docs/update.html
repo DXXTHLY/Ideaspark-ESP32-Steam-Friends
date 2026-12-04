@@ -75,17 +75,14 @@ async function answer(want, ms) {
 }
 
 $('go').onclick = async () => {
-  let data;
-  if (document.querySelector('input[name=src]:checked').value === 'latest' && location.protocol.startsWith('http')) {
-    say('Downloading the latest version...');
-    try { data = new Uint8Array(await (await fetch('firmware/AUDISTAT.ino.bin', { cache: 'no-store' })).arrayBuffer()); }
-    catch (e) { say('Couldn\'t download the latest version. Choose your own file instead.', 'bad'); return; }
-  } else {
+  let data = null;
+  const latest = document.querySelector('input[name=src]:checked').value === 'latest' && location.protocol.startsWith('http');
+  if (!latest) {
     const file = $('file').files[0];
     if (!file) { say('Choose the update file first.', 'bad'); return; }
     data = new Uint8Array(await file.arrayBuffer());
+    if (data[0] !== 0xE9 || data.length < 100000) { say('That doesn\'t look like an AUDISTAT update file. Use <b>AUDISTAT.ino.bin</b>.', 'bad'); return; }
   }
-  if (data[0] !== 0xE9 || data.length < 100000) { say('That doesn\'t look like an AUDISTAT update file. Use <b>AUDISTAT.ino.bin</b>.', 'bad'); return; }
   let port;
   try { port = await navigator.serial.requestPort(); } catch (e) { return; }
   $('go').disabled = true;
@@ -102,8 +99,15 @@ $('go').onclick = async () => {
       hello = await answer('@AUDISTAT', 700);
     }
     if (!hello) throw new Error('The display didn\'t answer. Make sure it\'s running (not stuck on the setup screen) and the Serial Monitor is closed, then try again.');
-    const [, ver, can] = hello.split(' ');
+    const [, ver, can, ed] = hello.split(' ');
     if (can !== '1') throw new Error('This display (version ' + ver + ') was installed without room to update itself. Install it once from the <a href="./">installer page</a> with the "2.8\" touch screen" button (hold BOOT if it gets stuck on Connecting). After that, updates never need BOOT again.');
+    if (latest) {                               // the right file for this display (the Server Edition has its own)
+      say('Found AUDISTAT ' + ver + '. Downloading the latest version...');
+      const url = ed === 'server' ? 'firmware/AUDISTAT-server.ino.bin' : 'firmware/AUDISTAT.ino.bin';
+      try { data = new Uint8Array(await (await fetch(url, { cache: 'no-store' })).arrayBuffer()); }
+      catch (e) { throw new Error('Couldn\'t download the latest version. Choose your own file instead.'); }
+      if (data[0] !== 0xE9 || data.length < 100000) throw new Error('Couldn\'t download the latest version. Choose your own file instead.');
+    }
     say('Found AUDISTAT ' + ver + '. Starting...');
     await w.write(enc.encode('UPDATE ' + data.length + '\n'));
     await answer('@READY', 15000) || (() => { throw new Error('The display didn\'t get ready.'); })();

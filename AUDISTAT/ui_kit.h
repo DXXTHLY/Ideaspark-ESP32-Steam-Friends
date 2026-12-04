@@ -37,6 +37,8 @@ int  button();                        // B_SHORT on a tap, B_LONG after holding 
 // each mode's screens
 void steam_ui_step(int button_event); // handle the button, timers, pop-ups
 void steam_scene();                   // draw (called per strip)
+void server_scene();                  // game-server stats (Server Edition)
+void server_ui_step(int b);
 void music_ui_begin();
 bool music_ui_step(int button_event); // true when it already drew the screen itself (GIFs)
 void music_scene();

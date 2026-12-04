@@ -1,0 +1,11 @@
+{
+  "name": "AUDISTAT Server Edition",
+  "version": "__VERSION__",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [{ "path": "firmware/audistat-server-19.bin", "offset": 0 }]
+    }
+  ]
+}

@@ -3,7 +3,11 @@
 #pragma once
 #include <Arduino.h>
 
-enum Mode : uint8_t { MODE_STEAM, MODE_SPOTIFY, MODE_NONE };   // MODE_NONE: just the buttons (2.8" touch screen)
+// The players the Server Edition follows until you change them: "Nickname username" per line
+#define SRV_DEFAULT_PLAYERS "DrDonut DrDonutt\nWizox W1zoX_\nFarex Farex_x\nJettism Jettism\nDXXTHLY contactx\nQndres Qndres\nohnePixel EricLamont\nSteak Steakwad\nDream Dream"
+
+enum Mode : uint8_t { MODE_STEAM, MODE_SPOTIFY, MODE_NONE, MODE_SERVER };   // MODE_NONE: just the buttons (2.8" touch screen)
+                                                                          // MODE_SERVER: game-server stats (Server Edition)
 
 struct Settings {
   uint8_t mode;                // what the display shows: Steam friends or Spotify
@@ -38,6 +42,14 @@ struct Settings {
   // Buttons (2.8" touch screen)
   uint8_t deck_back;           // seconds without a touch before the buttons hide, 0 = never
   bool    deck_bt;             // act as a Bluetooth keyboard
+  // Game-server stats (Server Edition)
+  uint8_t srv;                 // which server, see SERVERS in gameserver.cpp
+  String  srv_key;             // that server's API key
+  String  srv_players;         // one player per line: "Nickname username" or just "username"
+  uint8_t srv_secs;            // seconds per player card
+  uint8_t srv_rank;            // which stat the leaderboard ranks by
+  uint16_t srv_rate;           // lookups an hour the key allows (the donutstats.org plan)
+  bool    srv_al_on, srv_al_off, srv_al_kill;   // pop-ups: came online, went offline, got kills
 };
 extern Settings cfg;
 extern uint8_t running_mode;   // the mode running right now (cfg.mode can change before the restart)

@@ -43,6 +43,15 @@ void cfg_load() {
   cfg.tc_flip     = prefs.getBool("tcflip", false);
   cfg.deck_back   = prefs.getUChar("dback", 10);
   cfg.deck_bt     = prefs.getBool("dbt", true);
+  cfg.srv         = prefs.getUChar("srv", 0);
+  cfg.srv_key     = prefs.getString("srvkey", "");
+  cfg.srv_players = prefs.getString("srvpl", SRV_DEFAULT_PLAYERS);
+  cfg.srv_secs    = prefs.getUChar("srvsecs", 8);
+  cfg.srv_rank    = prefs.getUChar("srvrank", 0);
+  cfg.srv_rate    = prefs.getUShort("srvrate", 60);
+  cfg.srv_al_on   = prefs.getBool("srvaon", true);
+  cfg.srv_al_off  = prefs.getBool("srvaoff", false);
+  cfg.srv_al_kill = prefs.getBool("srvakill", true);
   prefs.end();
 }
 
@@ -77,6 +86,15 @@ void cfg_save() {
   prefs.putUChar("lcdfix", cfg.lcd_fix);
   prefs.putUChar("dback", cfg.deck_back);
   prefs.putBool("dbt", cfg.deck_bt);
+  prefs.putUChar("srv", cfg.srv);
+  prefs.putString("srvkey", cfg.srv_key);
+  prefs.putString("srvpl", cfg.srv_players);
+  prefs.putUChar("srvsecs", cfg.srv_secs);
+  prefs.putUChar("srvrank", cfg.srv_rank);
+  prefs.putUShort("srvrate", cfg.srv_rate);
+  prefs.putBool("srvaon", cfg.srv_al_on);
+  prefs.putBool("srvaoff", cfg.srv_al_off);
+  prefs.putBool("srvakill", cfg.srv_al_kill);
   prefs.end();
   cfg_save_login();
 }
@@ -99,7 +117,7 @@ void cfg_save_login() {
 
 bool cfg_ready() {
   if (!cfg.ssid.length()) return false;
-  if (cfg.mode == MODE_NONE) return true;
+  if (cfg.mode == MODE_NONE || cfg.mode == MODE_SERVER) return true;   // the server key goes in afterwards, at audistat.local
   if (cfg.mode == MODE_SPOTIFY) return cfg.sp_client.length() > 0;   // the Spotify login itself happens later, at audistat.local
   return cfg.key.length() && cfg.profile.length();
 }

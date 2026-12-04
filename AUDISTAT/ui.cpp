@@ -9,6 +9,7 @@
 #include "portal.h"
 #include "qr.h"
 #include "deck.h"
+#include "gameserver.h"
 #include "keys.h"
 #include "upgrade.h"
 #include <WiFi.h>
@@ -159,7 +160,7 @@ static uint8_t bright_target() {          // the brightness setting, dimmed at n
   return target;
 }
 static void update_brightness() {
-  bool off = running_mode != MODE_STEAM && music_screen_off() && !deck_showing();
+  bool off = (running_mode == MODE_SPOTIFY || running_mode == MODE_NONE) && music_screen_off() && !deck_showing();
   if (off) { if (cur_bright) { cur_bright = cur_bright > 12 ? cur_bright - 12 : 0; lcd_brightness(cur_bright); } return; }
   uint8_t target = bright_target();
   if (cur_bright != target) { cur_bright += cur_bright < target ? 1 : -1; lcd_brightness(cur_bright); }
@@ -167,7 +168,7 @@ static void update_brightness() {
 
 // ---------------------------------------------------------------- 2.8" screen: bars around the 320x170 area
 static bool in_setup, bars_live, big_qr;   // bars_live: started up, so the status bar can show Bluetooth; big_qr: setup shows only the QR code
-static bool dark_screen() { return running_mode != MODE_STEAM && music_saver_showing() && !in_setup; }
+static bool dark_screen() { return (running_mode == MODE_SPOTIFY || running_mode == MODE_NONE) && music_saver_showing() && !in_setup; }
 static void bar_back(bool top) {
   if (in_setup && big_qr) { fill(0, 0, SCR_W, LCD_H, WHITE); return; }
   const Theme& t = theme();
@@ -386,7 +387,7 @@ void draw_toast() {
   int y = -72 + (int)(84 * in) - (int)(84 * out);
   const char* title; uint16_t col;
   switch (toast.kind) {
-    case A_PLAYING:  title = "NOW PLAYING";     col = C_GAME; break;
+    case A_PLAYING:  title = running_mode == MODE_SERVER ? "NEW KILLS" : "NOW PLAYING"; col = C_GAME; break;
     case A_SWITCHED: title = "SWITCHED GAME";   col = C_GAME; break;
     case A_ONLINE:   title = "NOW ONLINE";      col = C_ON;   break;
     case A_STOPPED:  title = "STOPPED PLAYING"; col = C_AWAY; break;
@@ -396,7 +397,8 @@ void draw_toast() {
   rrect(10, y - 1, 300, 66, 14, col, 70);                              // glow edge
   rrect(11, y, 298, 64, 13, RGB(14, 20, 28), 245);
   int tx = 22;
-  if (toast.idx >= 0 && toast.idx < nfriends) { avatar(22, y + 12, 40, friends[toast.idx], 9); tx = 74; }
+  if (running_mode == MODE_SERVER && toast.idx >= 0) { server_head(22, y + 12, 40, toast.idx); tx = 74; }
+  else if (toast.idx >= 0 && toast.idx < nfriends) { avatar(22, y + 12, 40, friends[toast.idx], 9); tx = 74; }
   text(tx, y + 7, title, F_SMALL, col);
   uint32_t t = millis() - toast_t0;
   if (toast.kind == A_INFO) {
@@ -429,6 +431,7 @@ void show_page_qr(int x, int y, int s) {
 
 // ---------------------------------------------------------------- the main loop
 static void steam_frame() { steam_scene(); draw_toast(); }
+static void server_frame() { server_scene(); draw_toast(); }
 static void music_frame() { music_scene(); draw_toast(); }
 
 void ui_loop() {
@@ -455,7 +458,13 @@ void ui_loop() {
     else if (press == 1 && b == B_NONE) b = B_SHORT;   // buttons off: tapping works like tapping BOOT
   }
 
-  if (running_mode != MODE_STEAM) {
+  if (running_mode == MODE_SERVER) {
+    server_ui_step(b);
+    lcd_area(true);                                // 2.8" screen: the whole screen
+    server_lock();
+    lcd_frame(server_frame);
+    server_unlock();
+  } else if (running_mode != MODE_STEAM) {
     if (!music_ui_step(b)) {
       sp_lock();                                   // the album picture can't change mid-frame
       lcd_frame(music_frame);
