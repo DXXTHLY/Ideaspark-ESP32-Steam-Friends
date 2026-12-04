@@ -50,6 +50,15 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
 
 Both run the exact same AUDISTAT. It works out which screen it's on by itself.
 
+## Server Edition (Minecraft player stats)
+
+There's also a side version, **AUDISTAT Server Edition**, that follows players on a Minecraft server: their head, name and stats as a slideshow, a leaderboard, and a pop-up when someone gets kills. It still does everything the normal AUDISTAT does, on both boards.
+
+<img src="images/server-screens-28.png" width="720" alt="AUDISTAT Server Edition on the 2.8 inch screen">
+
+- [Install the Server Edition](https://dxxthly.github.io/Ideaspark-ESP32-Steam-Friends/server.html)
+- [Server Edition guide](SERVER-EDITION.md) (setting it up, API keys and how often it updates)
+
 ---
 
 ## Everything it does
@@ -320,6 +329,11 @@ In Buttons mode, a tap brings up your buttons (the first tap only wakes it, it n
 
 ## What's new
 
+### AUDISTAT v1.5
+- **AUDISTAT Server Edition**: a side version that follows players on a Minecraft server, with their heads, stats, a leaderboard and pop-ups. See the [Server Edition guide](SERVER-EDITION.md)
+- The USB update page works out which version is on your display (normal or Server Edition) and grabs the right update file
+- The button editor page is stored smaller on the board, which leaves more room for future updates
+
 ### AUDISTAT v1.4
 - **2.8" touch screen support**: any ESP32 dev board + a 2.8" SPI touch screen (ILI9341 or ST7789), found automatically
 - **Buttons mode**: a Bluetooth stream deck with up to 10 pages, 69 icons, your own pictures, 6 styles, ready-made layouts, saved layouts and shareable layout files
@@ -347,7 +361,7 @@ In Buttons mode, a tap brings up your buttons (the first tap only wakes it, it n
 
 ### Privacy
 
-AUDISTAT logs nothing. It has no accounts, no tracking and no servers of mine. Your Wi-Fi password, Steam key and Spotify login are saved only on the display, and it only talks to Steam or Spotify directly. **Reset everything** on the settings page wipes it all.
+AUDISTAT logs nothing. It has no accounts, no tracking and no servers of mine. Your Wi-Fi password, Steam key and Spotify login are saved only on the display, and it only talks to Steam or Spotify directly (the Server Edition also talks to the server stats service you pick). **Reset everything** on the settings page wipes it all.
 
 The QR codes only hold the setup hotspot name or the display's address on your home network, so they're fine to show in videos. Just don't press the 👁 buttons on the settings page while recording.
 
