@@ -27,6 +27,17 @@ This started as a Steam friends list for the [ideaspark ESP32 with the built-in 
   <img src="images/touch-buttons-3.jpg" width="24%" alt="2.8 inch AUDISTAT buttons, websites page">
 </p>
 
+**Videos of both builds:**
+
+<p align="center">
+  <a href="https://www.youtube.com/shorts/lJ3IRd8s5HE">
+    <img src="https://img.youtube.com/vi/lJ3IRd8s5HE/hqdefault.jpg" width="49%">
+  </a>
+  <a href="https://www.youtube.com/shorts/h-j7XZZpLfY">
+    <img src="https://img.youtube.com/vi/h-j7XZZpLfY/hqdefault.jpg" width="49%">
+  </a>
+</p>
+
 
 **Want one ready to go?**
 - [Buy a finished display on Etsy](https://www.etsy.com/listing/4455215621) [CURRENTLY DOWN]
